@@ -1,7 +1,7 @@
 .SILENT:
 .ONESHELL:
 .PHONY: \
-	setup_uv setup_dev setup_lychee \
+	setup setup_uv setup_dev setup_lychee \
 	lint autofix check_types check_complexity lint_md lint_links \
 	test test_cov retest validate \
 	smoke \
@@ -25,11 +25,17 @@ LYCHEE_BIN ?= $(HOME)/.local/bin/lychee
 # MARK: SETUP
 
 
+setup: setup_dev  ## Standard setup entry point (polyforge host convention): uv if missing, then uv sync
+
 setup_uv:  ## Install uv (if missing)
+	set -e
 	if command -v uv > /dev/null 2>&1; then
 		echo "uv already installed: $$(uv --version)"
 	else
-		curl --proto '=https' --tlsv1.2 -LsSf https://astral.sh/uv/install.sh | sh
+		installer=$$(mktemp)
+		trap 'rm -f "$$installer"' EXIT
+		curl --proto '=https' --tlsv1.2 -LsSf https://astral.sh/uv/install.sh -o "$$installer"
+		sh "$$installer"
 		echo "NOTE: restart your shell or run 'source $$HOME/.local/bin/env'"
 	fi
 
@@ -37,12 +43,14 @@ setup_dev: setup_uv  ## uv sync (default groups: dev + test)
 	uv sync
 
 setup_lychee:  ## Install lychee link checker (override LYCHEE_URL / LYCHEE_BIN to customize)
+	set -e
 	tmp=$$(mktemp -d)
 	curl -sSfL $(LYCHEE_URL) | tar xz -C "$$tmp"
 	mkdir -p $(dir $(LYCHEE_BIN))
 	install -m 755 "$$tmp"/lychee-*/lychee $(LYCHEE_BIN)
 	rm -rf "$$tmp"
-	echo "lychee version: $$($(LYCHEE_BIN) --version)"
+	version="$$($(LYCHEE_BIN) --version)"
+	echo "lychee version: $$version"
 
 
 # MARK: QUALITY

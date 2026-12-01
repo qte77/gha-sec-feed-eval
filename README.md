@@ -30,7 +30,7 @@ jobs:
       eval_ref: v0.1.0   # must match the @ref above
 ```
 
-Or locally: `make setup_dev && make smoke` (offline fixture run). Full recipe,
+Or locally: `make setup && make smoke` (offline fixture run). Full recipe,
 inputs and outputs: [`docs/consumer-guide.md`](docs/consumer-guide.md);
 commands: `make help`.
 
