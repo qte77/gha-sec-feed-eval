@@ -9,7 +9,7 @@ changes that pass CI and land cleanly on `main`.
 ## Quickstart
 
 ```bash
-make setup_dev    # uv sync (default groups: dev + test)
+make setup        # uv if missing, then uv sync (default groups: dev + test)
 make help         # canonical command list — every recipe with one-liner
 make validate     # CI gate (lint + types + complexity + lint_md + lint_links + test_cov)
 ```
