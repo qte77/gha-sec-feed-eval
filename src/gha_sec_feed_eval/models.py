@@ -107,8 +107,7 @@ class Meta(BaseModel):
 
     model_config = _STRICT
 
-    schema_version: Literal["1.2.0"]
-    input_schema_version: Literal["1.0.0"]
+    schema_version: Literal["2.0.0"]
     accepted_c1_schema_versions: list[StrictStr] = Field(
         default_factory=lambda: list(SUPPORTED_C1_SCHEMA_VERSIONS),
     )
