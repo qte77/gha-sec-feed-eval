@@ -2,7 +2,7 @@
 title: Priority scoring formula
 purpose: Locked 0–10 priority score and act_now/this_week/monitor bucketing, with cve-sentry attribution.
 created: 2026-06-01
-updated: 2026-06-01
+updated: 2026-12-17
 category: technical
 ---
 
@@ -40,7 +40,7 @@ def priority_category(score: float) -> str:
 | Factor | Points | Rationale |
 |---|---|---|
 | CISA KEV | +2.0 | Listed in Known Exploited Vulnerabilities |
-| Active exploit | +2.0 | Public PoC / Metasploit / Exploit-DB indicators in `refs` |
+| Active exploit | +2.0 | KEV listing, or public PoC / Metasploit / Exploit-DB indicators in `refs` |
 | EPSS | up to +2.0 | `epss_score × 2.0` — probabilistic exploit forecast |
 | Recency | up to +2.0 | `max(0, 2.0 − (days_old / 7) × 2.0)` |
 | CVSS ≥ 9.0 | +2.0 | Critical-severity bump |
@@ -55,10 +55,17 @@ Categories from total:
 
 `has_active_exploit(row)` returns True if any of:
 
-- `row.source == "cisa-kev"` (implies operational exploitation)
+- `row.kev` is true, whatever the `source`: a KEV listing means observed
+  exploitation, and the producer keeps the flag when it merges a KEV entry
+  into a row of another source
+- `row.source == "cisa-kev"`
 - Any `ref` URL host matches `exploit-db.com`, `packetstormsecurity.com`,
   or `metasploit-framework`
 - Any `ref` URL path contains `/poc/` or ends in `/exploit`
+
+So a KEV-listed row gets +4.0 in total: +2.0 for the listing and +2.0 for
+active exploitation. Before C2 1.2.0 the second part needed the source
+`cisa-kev` or a matching `ref`.
 
 The heuristic is intentionally conservative — false negatives bias the
 score downward into `this_week`, which is the correct safe default.
@@ -66,8 +73,8 @@ score downward into `this_week`, which is the correct safe default.
 ## Mandatory sanity test
 
 `CVSS 10.0 + KEV true + EPSS null + recency = 0 days` must score
-`≥ 8.0` (Act-Now). If the formula ever fails this floor, stop and ask
-the user. Encoded as a unit test in 2b.
+`≥ 8.0` (Act-Now) for every `source`. If the formula ever fails this
+floor, stop and ask the user. Encoded as a unit test.
 
 ## Citation
 

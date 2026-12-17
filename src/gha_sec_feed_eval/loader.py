@@ -1,9 +1,9 @@
 """C1 JSONL loader — parse + validate already-fetched feed text.
 
 HTTP fetching is the responsibility of `http_client.py`; this module
-operates on a JSONL string. The pinned C1 schema version is enforced
-here: any drift in `schema_version` raises SchemaVersionError so the
-caller stops loudly rather than silently shipping garbage downstream.
+operates on a JSONL string. The accepted C1 schema versions are enforced
+here: any other `schema_version` raises SchemaVersionError so the caller
+stops loudly rather than silently shipping garbage downstream.
 """
 
 from __future__ import annotations

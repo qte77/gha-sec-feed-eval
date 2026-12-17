@@ -3,8 +3,9 @@
 `parse_feed(text)` consumes a JSONL string, validates each row against
 the C1 FeedRow schema, and returns a list of FeedRow. Schema-version
 drift is the single hard-fail trigger: any line with
-`schema_version != "1.0.0"` raises SchemaVersionError so the producer
-can't silently break us. Phase 2b — module 4.
+a `schema_version` outside `SUPPORTED_C1_SCHEMA_VERSIONS` raises
+SchemaVersionError so the producer can't silently break us.
+Phase 2b — module 4.
 """
 
 from __future__ import annotations

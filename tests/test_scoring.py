@@ -7,7 +7,7 @@ spec.
 Component sums (each capped at +2.0):
 
 * KEV +2.0
-* Active exploit +2.0 (heuristic on source + refs)
+* Active exploit +2.0 (heuristic on kev, source + refs)
 * EPSS up to +2.0  (= epss * 2.0)
 * Recency up to +2.0  (= max(0, 2 - (days_old / 7) * 2))
 * CVSS >= 9.0 +2.0
@@ -24,7 +24,7 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from gha_sec_feed_eval.models import FeedRow, PriorityCategory
+from gha_sec_feed_eval.models import FeedRow, PriorityCategory, Source
 from gha_sec_feed_eval.scoring import has_active_exploit, priority_category, priority_score
 
 NOW = datetime(2026, 5, 31, 0, 0, tzinfo=UTC)
@@ -53,35 +53,38 @@ def _row(**overrides) -> FeedRow:
 # MARK: brief-mandated floor
 
 
-def test_cvss_10_kev_listed_freshly_published_scores_at_least_8():
-    """**Brief-mandated floor.** A realistic CVSS-10 KEV-listed CVE must
-    bucket as Act-Now (>= 8.0). Stop-and-ask trigger if this ever fails:
-    the formula is broken.
-
-    "Realistic" = source = cisa-kev (so active-exploit heuristic fires —
-    a CVE is added to the KEV catalog precisely because exploitation is
-    observed) + a non-trivial EPSS score (KEV-listed CVEs nearly always
-    score high on EPSS).
-    """
-    row = _row(
-        cvss=10.0,
-        kev=True,
-        source="cisa-kev",
-        epss=0.95,
-        published=NOW.isoformat(),
-    )
+@pytest.mark.parametrize("source", list(Source))
+def test_sanity_floor_holds_for_every_source(source: Source):
+    """The floor exactly as docs/scoring.md states it: CVSS 10, KEV true, EPSS
+    null, 0 days old must score >= 8.0. Stop-and-ask trigger if it ever fails.
+    The producer keeps the `kev` flag when it merges a KEV entry into a row of
+    another source, so the floor must not depend on `source`."""
+    row = _row(cvss=10.0, kev=True, source=source, epss=None, published=NOW.isoformat())
     score = priority_score(row, now=NOW)
     assert score >= 8.0
+    assert priority_category(score) == PriorityCategory.act_now
+
+
+@pytest.mark.parametrize(
+    ("cvss", "epss", "expected"),
+    [(None, None, 6.0), (None, 0.5, 7.0), (10.0, 0.95, 9.9)],
+)
+def test_cisa_kev_rows_keep_their_score(cvss: float | None, epss: float | None, expected: float):
+    """KEV and active exploitation count once each, not twice, for rows that
+    come from the KEV catalogue itself."""
+    row = _row(source="cisa-kev", kev=True, cvss=cvss, epss=epss, published=NOW.isoformat())
+    assert priority_score(row, now=NOW) == pytest.approx(expected, abs=0.01)
 
 
 # MARK: component scoring (KEV / active-exploit / EPSS / recency / CVSS>=9)
 
 
-def test_kev_true_contributes_2_points():
+def test_kev_true_contributes_4_points():
+    """+2 for the KEV listing and +2 because KEV means observed exploitation."""
     row_kev = _row(kev=True, epss=0.0, cvss=0.0)
     row_no_kev = _row(kev=False, epss=0.0, cvss=0.0)
     delta = priority_score(row_kev, now=NOW) - priority_score(row_no_kev, now=NOW)
-    assert delta == pytest.approx(2.0, abs=0.01)
+    assert delta == pytest.approx(4.0, abs=0.01)
 
 
 def test_cvss_at_9_contributes_2_points():
@@ -191,7 +194,7 @@ def test_active_exploit_when_source_is_cisa_kev():
     ],
 )
 def test_active_exploit_when_ref_host_matches_known_exploit_repo(url: str):
-    row = _row(source="nvd", refs=[url])
+    row = _row(source="nvd", kev=False, refs=[url])
     assert has_active_exploit(row) is True
 
 
@@ -203,13 +206,14 @@ def test_active_exploit_when_ref_host_matches_known_exploit_repo(url: str):
     ],
 )
 def test_active_exploit_when_ref_path_signals_poc_or_exploit(url: str):
-    row = _row(source="nvd", refs=[url])
+    row = _row(source="nvd", kev=False, refs=[url])
     assert has_active_exploit(row) is True
 
 
 def test_no_active_exploit_for_advisory_only_refs():
     row = _row(
         source="nvd",
+        kev=False,
         refs=[
             "https://nvd.nist.gov/vuln/detail/CVE-2026-12345",
             "https://www.cve.org/CVERecord?id=CVE-2026-12345",
@@ -219,7 +223,7 @@ def test_no_active_exploit_for_advisory_only_refs():
 
 
 def test_no_active_exploit_for_empty_refs():
-    row = _row(source="nvd", refs=[])
+    row = _row(source="nvd", kev=False, refs=[])
     assert has_active_exploit(row) is False
 
 

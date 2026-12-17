@@ -10,7 +10,7 @@ category: technical
 
 **Source:** [raw.githubusercontent.com/qte77/gha-sec-feed/main/data/feed.jsonl](https://raw.githubusercontent.com/qte77/gha-sec-feed/main/data/feed.jsonl)
 **Format:** JSONL (one JSON object per line).
-**Accepted versions:** `schema_version` in `{"1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0"}` (see `SUPPORTED_C1_SCHEMA_VERSIONS` in [`src/gha_sec_feed_eval/models.py`](../src/gha_sec_feed_eval/models.py)). All bumps are **additive**: 1.1.0 added `cwes` + `description`; 1.2.0 adds `vendors` + `keywords_matched`, all with safe defaults so older rows remain valid; 1.3.0 and 1.4.0 add no field, only the `source` values `ghsa` and `msrc` (per producer's [`docs/SCHEMA.md` §"Version history"](https://github.com/qte77/gha-sec-feed/blob/main/docs/SCHEMA.md)). Any version outside this set is a stop-and-ask trigger — the loader rejects loudly.
+**Accepted versions:** `schema_version` in `{"1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0"}` (see `SUPPORTED_C1_SCHEMA_VERSIONS` in [`src/gha_sec_feed_eval/models.py`](../src/gha_sec_feed_eval/models.py)). All bumps are **additive**: 1.1.0 added `cwes` + `description`; 1.2.0 adds `vendors` + `keywords_matched`, all with safe defaults so older rows remain valid; 1.3.0 and 1.4.0 add no field, only the `source` values `ghsa` (its rows can carry an `epss` value) and `msrc` (per producer's [`docs/SCHEMA.md` §"Version history"](https://github.com/qte77/gha-sec-feed/blob/main/docs/SCHEMA.md)). Any version outside this set is a stop-and-ask trigger — the loader rejects loudly.
 
 ```json
 {
@@ -33,7 +33,7 @@ category: technical
 | Field | Type | Since | Notes |
 |---|---|---|---|
 | `id` | string | 1.0.0 | CVE / IOC identifier; a `ghsa` row without a CVE carries its GHSA id |
-| `source` | enum | 1.0.0 | `nvd`, `cisa-kev`, `epss`, `ghsa`, `osv`, `redhat`, `ubuntu`, `urlhaus`, `threatfox`, `malwarebazaar`, `msrc` |
+| `source` | enum | 1.0.0 | `nvd`, `cisa-kev`, `epss`, `ghsa`, `osv`, `redhat`, `ubuntu`, `urlhaus`, `threatfox`, `malwarebazaar`, `msrc`. The feed has `ghsa` rows since 1.3.0 and `msrc` rows since 1.4.0. |
 | `published` | string | 1.0.0 | ISO-8601 with `Z` suffix |
 | `severity` | enum | 1.0.0 | `critical`, `high`, `medium`, `low`, `unknown` (lowercase) |
 | `cvss` | float \| null | 1.0.0 | CVSS v3 base score. Missing → treat as 0 for scoring. |
@@ -51,7 +51,7 @@ category: technical
 ## C2 — Output (emitted to `data/priority.jsonl`)
 
 **Format:** JSONL. One C2 object per row that passed the category filter.
-**Schema:** C2 inherits every C1 field (so per-row `schema_version` is **forwarded** from the input row) and adds the enrichment fields below. The C2 envelope schema — i.e. the priority-meta.json shape, which carries the eval-side version declaration — is at `1.1.0` (added `accepted_c1_schema_versions`; PriorityRow gained `matched_keywords`). The eval's compat range is published per-run in `priority-meta.json.accepted_c1_schema_versions`.
+**Schema:** C2 inherits every C1 field (so per-row `schema_version` is **forwarded** from the input row) and adds the enrichment fields below. The C2 envelope schema — i.e. the priority-meta.json shape, which carries the eval-side version declaration — is at `1.2.0`. 1.1.0 added `accepted_c1_schema_versions` and `matched_keywords`; 1.2.0 changes no field, but KEV-listed rows from sources other than `cisa-kev` score up to 2.0 higher (see [`docs/scoring.md`](scoring.md)). The eval's compat range is published per-run in `priority-meta.json.accepted_c1_schema_versions`.
 
 ```json
 {
@@ -92,7 +92,7 @@ Single JSON object (not JSONL) with run metadata. `accepted_c1_schema_versions` 
 
 ```json
 {
-  "schema_version": "1.1.0",
+  "schema_version": "1.2.0",
   "input_schema_version": "1.0.0",
   "accepted_c1_schema_versions": ["1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0"],
   "input_source": "https://raw.githubusercontent.com/qte77/gha-sec-feed/main/data/feed.jsonl",
