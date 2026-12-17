@@ -105,8 +105,8 @@ A fragment file looks like:
 - **[`docs/categories.md`](docs/categories.md)** — default ecosystems +
   consumer override guide
 - **[`docs/consumer-guide.md`](docs/consumer-guide.md)** — reusable
-  workflow integration (lands 2d)
+  workflow integration
 - **[`docs/refresh-vendored-data.md`](docs/refresh-vendored-data.md)** —
-  ATT&CK + D3FEND refresh runbook (lands 2b)
+  ATT&CK + D3FEND refresh runbook
 - **[`AGENTS.md`](AGENTS.md)** — AI agent behavioural rules
 - **[`README.md`](README.md)** — project overview, quickstart
