@@ -46,6 +46,7 @@ jobs:
       - name: Harden Runner
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab  # v2.24.0
         with:
+          # audit: one host missing from a block list would fail the job in every consumer repo
           egress-policy: audit
 
       - name: Check out gha-sec-feed-eval at the caller-pinned ref
