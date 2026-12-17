@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from urllib.parse import urlparse
 
 import pytest
 
@@ -254,7 +255,8 @@ def _feed_then(epss_answer):
     }
 
     def _get(url: str) -> bytes:
-        return epss_answer() if "api.first.org" in url else json.dumps(row).encode("utf-8")
+        is_epss = urlparse(url).hostname == "api.first.org"
+        return epss_answer() if is_epss else json.dumps(row).encode("utf-8")
 
     return _get
 
