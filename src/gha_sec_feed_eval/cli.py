@@ -79,7 +79,12 @@ def run(
     else:
         feed_bytes = http_get(settings.feed_url)
         input_source = settings.feed_url
-    rows = parse_feed(feed_bytes.decode("utf-8"))
+    try:
+        feed_text = feed_bytes.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        msg = f"feed is not valid UTF-8: {exc}"
+        raise LoaderError(msg) from exc
+    rows = parse_feed(feed_text)
 
     categories = load_categories(settings.categories_file)
     attack = load_attack_mapping(settings.attack_data_path)

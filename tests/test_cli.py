@@ -270,12 +270,26 @@ def _raise_fetch_error(*_args):
     [
         (_raise_fetch_error, "connection refused"),
         (_feed_then(_raise_fetch_error), "connection refused"),
+        (lambda _url: b"\xff", "UTF-8"),
+        (lambda _url: b"[]", "line 1"),
         (_feed_then(lambda: b"<html>busy</html>"), "non-JSON"),
+        (_feed_then(lambda: b"\xff"), "non-JSON"),
+        (_feed_then(lambda: b"[]"), "not a JSON object"),
+        (_feed_then(lambda: b'{"status": "OK", "data": ["0.5"]}'), "epss field"),
     ],
-    ids=["feed", "epss", "epss-payload"],
+    ids=[
+        "feed",
+        "epss",
+        "feed-not-utf8",
+        "feed-line-not-an-object",
+        "epss-not-json",
+        "epss-not-utf8",
+        "epss-not-an-object",
+        "epss-entry-not-an-object",
+    ],
 )
-def test_main_reports_fetch_error_and_returns_2(fetcher, reason, monkeypatch, tmp_path, capsys):
-    """A failed feed or EPSS fetch ends like a loader error: one clear
+def test_main_reports_bad_download_and_returns_2(fetcher, reason, monkeypatch, tmp_path, capsys):
+    """A failed or unreadable feed or EPSS answer ends with one clear
     line and exit code 2, no traceback and no partial output."""
     monkeypatch.setattr("gha_sec_feed_eval.cli.http_get", fetcher)
     monkeypatch.delenv("GSFE_OFFLINE", raising=False)

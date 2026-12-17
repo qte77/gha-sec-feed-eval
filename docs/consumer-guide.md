@@ -105,8 +105,8 @@ job in every consumer repo.
 The evaluator checks each URL before it requests it: the URL must be `https`
 and on a host listed in
 [`http_client.py`](../src/gha_sec_feed_eval/http_client.py). A `feed_url` on
-any other host is rejected. Redirects are followed without a second check, so
-a listed host can redirect to a host outside the list, also without `https`.
+any other host is rejected. Every redirect gets the same check before it is
+followed, so a `feed_url` that redirects to a host outside the list fails too.
 
 ## Compatibility
 
