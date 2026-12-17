@@ -2,7 +2,7 @@
 title: Consumer integration guide
 purpose: How a consumer wires the reusable eval.yaml workflow into its own scheduled workflow and consumes the C2 output.
 created: 2026-06-01
-updated: 2026-10-24
+updated: 2026-12-17
 category: technical
 ---
 
@@ -93,6 +93,16 @@ reachable from the reusable workflow today. Options:
   present, and pass `--categories-file path/to/yours.yaml`.
 
 File shape and override patterns: [`docs/categories.md`](categories.md).
+
+## Network access
+
+The eval job runs `step-security/harden-runner` with `egress-policy: audit`:
+outbound connections are logged, none are blocked. One host missing from a
+block list would fail the job in every consumer repo.
+
+The evaluator has its own limit: it only requests `https` URLs on the hosts
+listed in [`http_client.py`](../src/gha_sec_feed_eval/http_client.py). A
+`feed_url` on any other host is rejected.
 
 ## Compatibility
 
