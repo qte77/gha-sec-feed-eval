@@ -14,11 +14,13 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from urllib.parse import urlparse
 
 import pytest
 
 from gha_sec_feed_eval.cli import main, run
 from gha_sec_feed_eval.config import AppSettings
+from gha_sec_feed_eval.http_client import HttpClientError
 
 _FIXTURE_PATH = Path("tests/fixtures/feed-min.jsonl")
 _FIXTURE_BYTES = _FIXTURE_PATH.read_bytes()
@@ -241,6 +243,62 @@ def test_main_returns_nonzero_on_schema_drift(monkeypatch, tmp_path):
         ]
     )
     assert rc != 0
+
+
+def _feed_then(epss_answer):
+    """A fetcher that serves one matching row without EPSS, then calls
+    `epss_answer()` for the EPSS lookup."""
+    row = {
+        **json.loads(_FIXTURE_BYTES.splitlines()[0]),
+        "epss": None,
+        "refs": ["https://github.com/pydantic/pydantic"],
+    }
+
+    def _get(url: str) -> bytes:
+        is_epss = urlparse(url).hostname == "api.first.org"
+        return epss_answer() if is_epss else json.dumps(row).encode("utf-8")
+
+    return _get
+
+
+def _raise_fetch_error(*_args):
+    raise HttpClientError("connection refused")
+
+
+@pytest.mark.parametrize(
+    ("fetcher", "reason"),
+    [
+        (_raise_fetch_error, "connection refused"),
+        (_feed_then(_raise_fetch_error), "connection refused"),
+        (lambda _url: b"\xff", "UTF-8"),
+        (lambda _url: b"[]", "line 1"),
+        (_feed_then(lambda: b"<html>busy</html>"), "non-JSON"),
+        (_feed_then(lambda: b"\xff"), "non-JSON"),
+        (_feed_then(lambda: b"[]"), "not a JSON object"),
+        (_feed_then(lambda: b'{"status": "OK", "data": ["0.5"]}'), "epss field"),
+    ],
+    ids=[
+        "feed",
+        "epss",
+        "feed-not-utf8",
+        "feed-line-not-an-object",
+        "epss-not-json",
+        "epss-not-utf8",
+        "epss-not-an-object",
+        "epss-entry-not-an-object",
+    ],
+)
+def test_main_reports_bad_download_and_returns_2(fetcher, reason, monkeypatch, tmp_path, capsys):
+    """A failed or unreadable feed or EPSS answer ends with one clear
+    line and exit code 2, no traceback and no partial output."""
+    monkeypatch.setattr("gha_sec_feed_eval.cli.http_get", fetcher)
+    monkeypatch.delenv("GSFE_OFFLINE", raising=False)
+    rc = main(["--output-dir", str(tmp_path)])
+    assert rc == 2
+    err = capsys.readouterr().err
+    assert err.startswith("error: ")
+    assert reason in err
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_main_help_does_not_crash(capsys):

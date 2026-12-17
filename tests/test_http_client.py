@@ -19,6 +19,12 @@ Phase 2b — module 5.
 
 from __future__ import annotations
 
+import io
+import urllib.request
+from email.message import Message
+from http.client import IncompleteRead
+from urllib.response import addinfourl
+
 import pytest
 
 from gha_sec_feed_eval.http_client import (
@@ -130,12 +136,117 @@ def test_host_not_allowed_error_is_http_client_error_subclass():
     assert issubclass(HostNotAllowedError, HttpClientError)
 
 
-def test_host_check_is_case_insensitive(monkeypatch):
-    """RFC 3986: host portion is case-insensitive. URL-Casing must not
-    bypass the allowlist."""
+@pytest.mark.parametrize(
+    "authority",
+    ["API.GITHUB.COM", "api.github.com:443", "API.GitHub.com:443"],
+)
+def test_host_check_accepts_other_spellings_of_a_listed_host(authority: str, monkeypatch):
+    """RFC 3986: the host is case-insensitive, and 443 is the default port."""
     monkeypatch.delenv("GSFE_OFFLINE", raising=False)
-    body = get("https://API.GITHUB.COM/foo", opener=_fake_opener)
+    body = get(f"https://{authority}/foo", opener=_fake_opener)
     assert body == b"sample body"
+
+
+# urllib connects to the whole authority, so a check of the parsed host
+# name alone would let these pass.
+_DISGUISED_AUTHORITIES = [
+    "api.github.com:.example.com:443",  # parsed host name: api.github.com
+    "example.com@api.github.com",
+    "user:secret@api.github.com",
+    "api.github.com:8443",
+]
+
+
+@pytest.mark.parametrize("authority", _DISGUISED_AUTHORITIES)
+def test_get_rejects_authority_that_is_more_than_a_listed_host(authority: str, transport):
+    _, requested = transport
+    with pytest.raises(HostNotAllowedError) as excinfo:
+        get(f"https://{authority}/foo")
+    assert requested == []
+    assert "secret" not in str(excinfo.value)
+
+
+def test_get_rejects_malformed_host(transport):
+    _, requested = transport
+    with pytest.raises(HostNotAllowedError):
+        get("https://[")
+    assert requested == []
+
+
+# MARK: redirects
+
+
+@pytest.fixture(params=[302, 307, 308])
+def transport(request, monkeypatch):
+    """Replace only urllib's transport, so `get()` runs with the
+    opener it really uses. Returns the redirect table and the URLs that
+    were requested; no socket is opened. Runs once per redirect code."""
+    monkeypatch.delenv("GSFE_OFFLINE", raising=False)
+    redirects: dict[str, str] = {}
+    requested: list[str] = []
+
+    def _answer(_handler, outgoing):
+        url = outgoing.full_url
+        requested.append(url)
+        headers = Message()
+        target = redirects.get(url)
+        if target is not None:
+            headers["Location"] = target
+        response = addinfourl(io.BytesIO(b"body of " + url.encode()), headers, url)
+        response.code = 200 if target is None else request.param
+        response.msg = "OK" if target is None else "Redirect"
+        return response
+
+    monkeypatch.setattr(urllib.request.HTTPSHandler, "https_open", _answer)
+    monkeypatch.setattr(urllib.request.HTTPHandler, "http_open", _answer)
+    monkeypatch.setattr(urllib.request.FTPHandler, "ftp_open", _answer)
+    return redirects, requested
+
+
+@pytest.mark.parametrize(
+    ("target", "error"),
+    [
+        ("https://example.com/b", HostNotAllowedError),
+        ("//example.com/b", HostNotAllowedError),
+        ("https://api.github.com.evil.com/b", HostNotAllowedError),
+        ("http://api.github.com/b", SchemeNotAllowedError),
+        ("ftp://api.github.com/b", SchemeNotAllowedError),
+        *((f"https://{a}/b", HostNotAllowedError) for a in _DISGUISED_AUTHORITIES),
+        ("https://[", HttpClientError),  # urllib's own parser fails first
+    ],
+)
+def test_get_refuses_redirect_that_fails_the_url_check(target, error, transport):
+    """The allowlist limits where data comes from, not only the first
+    URL: the target of a refused redirect is never requested."""
+    redirects, requested = transport
+    start = "https://api.github.com/a"
+    redirects[start] = target
+    with pytest.raises(error):
+        get(start)
+    assert requested == [start]
+
+
+def test_get_checks_every_redirect_hop(transport):
+    redirects, requested = transport
+    first, second = "https://api.github.com/a", "https://raw.githubusercontent.com/b"
+    redirects.update({first: second, second: "https://example.com/c"})
+    with pytest.raises(HostNotAllowedError):
+        get(first)
+    assert requested == [first, second]
+
+
+@pytest.mark.parametrize(
+    ("target", "followed"),
+    [
+        ("/b/", "https://attack.mitre.org/b/"),
+        ("https://API.GITHUB.COM/b", "https://API.GITHUB.COM/b"),
+        ("https://api.github.com:443/b", "https://api.github.com:443/b"),
+    ],
+)
+def test_get_follows_redirect_within_the_allowlist(target, followed, transport):
+    redirects, _ = transport
+    redirects["https://attack.mitre.org/a"] = target
+    assert get("https://attack.mitre.org/a") == b"body of " + followed.encode()
 
 
 # MARK: offline mode
@@ -192,3 +303,16 @@ def test_get_wraps_opener_failure_in_http_client_error(monkeypatch):
 
     with pytest.raises(HttpClientError):
         get("https://api.github.com/foo", opener=_failing_opener)
+
+
+def test_get_wraps_truncated_body_in_http_client_error(monkeypatch):
+    """`http.client` errors are not OSErrors: a connection that drops in
+    the middle of the body must not escape as a raw IncompleteRead."""
+    monkeypatch.delenv("GSFE_OFFLINE", raising=False)
+
+    class _Truncated(_FakeResponse):
+        def read(self) -> bytes:
+            raise IncompleteRead(b"half", 10)
+
+    with pytest.raises(HttpClientError):
+        get("https://api.github.com/foo", opener=lambda *_a, **_k: _Truncated())
