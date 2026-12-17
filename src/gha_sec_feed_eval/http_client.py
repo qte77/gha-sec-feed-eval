@@ -4,7 +4,8 @@ Every outbound HTTP in this package goes through `get()`. The function
 fails loudly when:
 
 * the URL scheme is not `https`,
-* the host is not in the brief-mandated allowlist, or
+* the host is not in the brief-mandated allowlist, or the URL names
+  a user or a port other than 443, or
 * `GSFE_OFFLINE=1` is set in the environment.
 
 Scheme and host are checked again for every redirect, before the target
@@ -58,7 +59,7 @@ class SchemeNotAllowedError(HttpClientError):
 
 
 class HostNotAllowedError(HttpClientError):
-    """Raised when the URL's host is not in `_ALLOWED_HOSTS`."""
+    """Raised when the URL does not name exactly a host in `_ALLOWED_HOSTS`."""
 
 
 def _offline_mode_enabled() -> bool:
@@ -66,15 +67,26 @@ def _offline_mode_enabled() -> bool:
 
 
 def _check_url(url: str) -> None:
-    """Raise unless `url` is https and its host is in the allowlist."""
-    parsed = urlparse(url)
+    """Raise unless `url` is https and names exactly an allowlisted host."""
+    try:
+        parsed = urlparse(url)
+    except ValueError as exc:
+        msg = f"malformed URL: {exc}"
+        raise HostNotAllowedError(msg) from exc
     if parsed.scheme != _HTTPS_SCHEME:
         msg = f"non-https scheme not allowed: {parsed.scheme or '(empty)'!r}"
         raise SchemeNotAllowedError(msg)
 
-    host = parsed.hostname or ""
-    if host.lower() not in _ALLOWED_HOSTS:
-        msg = f"host {host!r} is not in the allowlist"
+    # The whole authority, not `parsed.hostname`: urllib connects to all of
+    # it, and for `api.github.com:.example.com:443` the two differ.
+    authority = parsed.netloc.lower()
+    if authority.removesuffix(":443") not in _ALLOWED_HOSTS:
+        # Only the part after `@`, so that a password is not printed.
+        host = authority.rpartition("@")[2]
+        msg = (
+            f"host {host!r} is not in the allowlist, "
+            "or the URL names a user or a port other than 443"
+        )
         raise HostNotAllowedError(msg)
 
 
@@ -121,8 +133,9 @@ def get(
         # about urlopen accepting file:/// or custom schemes is moot.
         with open_fn(Request(url), timeout=timeout) as response:  # noqa: S310
             return response.read()
-    except (OSError, HTTPException) as exc:
+    except (OSError, HTTPException, ValueError) as exc:
         # urllib's URLError / HTTPError / socket.timeout are all OSError;
-        # a truncated or malformed response is an HTTPException.
+        # a truncated or malformed response is an HTTPException; a redirect
+        # to a URL that urllib cannot parse is a ValueError.
         msg = f"fetch failed for {url}: {exc}"
         raise HttpClientError(msg) from exc

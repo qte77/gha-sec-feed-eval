@@ -136,36 +136,65 @@ def test_host_not_allowed_error_is_http_client_error_subclass():
     assert issubclass(HostNotAllowedError, HttpClientError)
 
 
-def test_host_check_is_case_insensitive(monkeypatch):
-    """RFC 3986: host portion is case-insensitive. URL-Casing must not
-    bypass the allowlist."""
+@pytest.mark.parametrize(
+    "authority",
+    ["API.GITHUB.COM", "api.github.com:443", "API.GitHub.com:443"],
+)
+def test_host_check_accepts_other_spellings_of_a_listed_host(authority: str, monkeypatch):
+    """RFC 3986: the host is case-insensitive, and 443 is the default port."""
     monkeypatch.delenv("GSFE_OFFLINE", raising=False)
-    body = get("https://API.GITHUB.COM/foo", opener=_fake_opener)
+    body = get(f"https://{authority}/foo", opener=_fake_opener)
     assert body == b"sample body"
+
+
+# urllib connects to the whole authority, so a check of the parsed host
+# name alone would let these pass.
+_DISGUISED_AUTHORITIES = [
+    "api.github.com:.example.com:443",  # parsed host name: api.github.com
+    "example.com@api.github.com",
+    "user:secret@api.github.com",
+    "api.github.com:8443",
+]
+
+
+@pytest.mark.parametrize("authority", _DISGUISED_AUTHORITIES)
+def test_get_rejects_authority_that_is_more_than_a_listed_host(authority: str, transport):
+    _, requested = transport
+    with pytest.raises(HostNotAllowedError) as excinfo:
+        get(f"https://{authority}/foo")
+    assert requested == []
+    assert "secret" not in str(excinfo.value)
+
+
+def test_get_rejects_malformed_host(transport):
+    _, requested = transport
+    with pytest.raises(HostNotAllowedError):
+        get("https://[")
+    assert requested == []
 
 
 # MARK: redirects
 
 
-@pytest.fixture
-def transport(monkeypatch):
+@pytest.fixture(params=[302, 307, 308])
+def transport(request, monkeypatch):
     """Replace only urllib's transport, so `get()` runs with the
     opener it really uses. Returns the redirect table and the URLs that
-    were requested; no socket is opened."""
+    were requested; no socket is opened. Runs once per redirect code."""
     monkeypatch.delenv("GSFE_OFFLINE", raising=False)
     redirects: dict[str, str] = {}
     requested: list[str] = []
 
-    def _answer(_handler, request):
-        url = request.full_url
+    def _answer(_handler, outgoing):
+        url = outgoing.full_url
         requested.append(url)
         headers = Message()
         target = redirects.get(url)
         if target is not None:
             headers["Location"] = target
         response = addinfourl(io.BytesIO(b"body of " + url.encode()), headers, url)
-        response.code = 200 if target is None else 302
-        response.msg = "OK" if target is None else "Found"
+        response.code = 200 if target is None else request.param
+        response.msg = "OK" if target is None else "Redirect"
         return response
 
     monkeypatch.setattr(urllib.request.HTTPSHandler, "https_open", _answer)
@@ -182,6 +211,8 @@ def transport(monkeypatch):
         ("https://api.github.com.evil.com/b", HostNotAllowedError),
         ("http://api.github.com/b", SchemeNotAllowedError),
         ("ftp://api.github.com/b", SchemeNotAllowedError),
+        *((f"https://{a}/b", HostNotAllowedError) for a in _DISGUISED_AUTHORITIES),
+        ("https://[", HttpClientError),  # urllib's own parser fails first
     ],
 )
 def test_get_refuses_redirect_that_fails_the_url_check(target, error, transport):
@@ -204,11 +235,18 @@ def test_get_checks_every_redirect_hop(transport):
     assert requested == [first, second]
 
 
-def test_get_follows_redirect_within_the_allowlist(transport):
+@pytest.mark.parametrize(
+    ("target", "followed"),
+    [
+        ("/b/", "https://attack.mitre.org/b/"),
+        ("https://API.GITHUB.COM/b", "https://API.GITHUB.COM/b"),
+        ("https://api.github.com:443/b", "https://api.github.com:443/b"),
+    ],
+)
+def test_get_follows_redirect_within_the_allowlist(target, followed, transport):
     redirects, _ = transport
-    redirects["https://attack.mitre.org/techniques/T1190"] = "/techniques/T1190/"
-    body = get("https://attack.mitre.org/techniques/T1190")
-    assert body == b"body of https://attack.mitre.org/techniques/T1190/"
+    redirects["https://attack.mitre.org/a"] = target
+    assert get("https://attack.mitre.org/a") == b"body of " + followed.encode()
 
 
 # MARK: offline mode

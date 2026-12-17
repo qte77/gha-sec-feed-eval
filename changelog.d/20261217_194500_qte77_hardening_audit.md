@@ -2,6 +2,7 @@
 
 - Behaviour change: a `feed_url` that redirects to a host outside the list in `http_client.py`, or
   to a URL without https, now fails. Before, the redirect was followed.
+- Behaviour change: a URL with a user name or a port other than 443 is refused, also on a listed host.
 - `make lint` also checks the formatting and `make test_cov` needs at least 70% coverage, as in CI.
 
 ### Fixed
