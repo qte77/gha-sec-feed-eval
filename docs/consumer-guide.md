@@ -97,12 +97,16 @@ File shape and override patterns: [`docs/categories.md`](categories.md).
 ## Network access
 
 The eval job runs `step-security/harden-runner` with `egress-policy: audit`:
-outbound connections are logged, none are blocked. One host missing from a
-block list would fail the job in every consumer repo.
+outbound connections are logged, and no host list of ours is enforced. The
+harden-runner agent still blocks addresses on its vendor's own blocklist. We
+do not use `block` here because one host missing from the list would fail the
+job in every consumer repo.
 
-The evaluator has its own limit: it only requests `https` URLs on the hosts
-listed in [`http_client.py`](../src/gha_sec_feed_eval/http_client.py). A
-`feed_url` on any other host is rejected.
+The evaluator checks each URL before it requests it: the URL must be `https`
+and on a host listed in
+[`http_client.py`](../src/gha_sec_feed_eval/http_client.py). A `feed_url` on
+any other host is rejected. Redirects are followed without a second check, so
+a listed host can redirect to a host outside the list, also without `https`.
 
 ## Compatibility
 
