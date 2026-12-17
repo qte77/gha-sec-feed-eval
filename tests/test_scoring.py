@@ -70,8 +70,8 @@ def test_sanity_floor_holds_for_every_source(source: Source):
     [(None, None, 6.0), (None, 0.5, 7.0), (10.0, 0.95, 9.9)],
 )
 def test_cisa_kev_rows_keep_their_score(cvss: float | None, epss: float | None, expected: float):
-    """KEV and active exploitation count once each, not twice, for rows that
-    come from the KEV catalogue itself."""
+    """Rows from the KEV catalogue itself got +2.0 for KEV and +2.0 for active
+    exploitation before C2 1.2.0 too, so their score is unchanged."""
     row = _row(source="cisa-kev", kev=True, cvss=cvss, epss=epss, published=NOW.isoformat())
     assert priority_score(row, now=NOW) == pytest.approx(expected, abs=0.01)
 
@@ -181,7 +181,7 @@ def test_score_never_negative():
 
 
 def test_active_exploit_when_source_is_cisa_kev():
-    row = _row(source="cisa-kev", refs=["https://example.com/advisory"])
+    row = _row(source="cisa-kev", kev=False, refs=["https://example.com/advisory"])
     assert has_active_exploit(row) is True
 
 

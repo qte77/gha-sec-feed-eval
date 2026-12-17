@@ -10,7 +10,7 @@ category: technical
 
 **Source:** [raw.githubusercontent.com/qte77/gha-sec-feed/main/data/feed.jsonl](https://raw.githubusercontent.com/qte77/gha-sec-feed/main/data/feed.jsonl)
 **Format:** JSONL (one JSON object per line).
-**Accepted versions:** `schema_version` in `{"1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0"}` (see `SUPPORTED_C1_SCHEMA_VERSIONS` in [`src/gha_sec_feed_eval/models.py`](../src/gha_sec_feed_eval/models.py)). All bumps are **additive**: 1.1.0 added `cwes` + `description`; 1.2.0 adds `vendors` + `keywords_matched`, all with safe defaults so older rows remain valid; 1.3.0 and 1.4.0 add no field, only the `source` values `ghsa` (its rows can carry an `epss` value) and `msrc` (per producer's [`docs/SCHEMA.md` §"Version history"](https://github.com/qte77/gha-sec-feed/blob/main/docs/SCHEMA.md)). Any version outside this set is a stop-and-ask trigger — the loader rejects loudly.
+**Accepted versions:** `schema_version` in `{"1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0"}` (see `SUPPORTED_C1_SCHEMA_VERSIONS` in [`src/gha_sec_feed_eval/models.py`](../src/gha_sec_feed_eval/models.py)). All bumps are **additive**: 1.1.0 added `cwes` + `description`; 1.2.0 adds `vendors` + `keywords_matched`, all with safe defaults so older rows remain valid; 1.3.0 and 1.4.0 add no field, only the `source` values `ghsa` and `msrc` (per producer's [`docs/SCHEMA.md` §"Version history"](https://github.com/qte77/gha-sec-feed/blob/main/docs/SCHEMA.md)). Any version outside this set is a stop-and-ask trigger — the loader rejects loudly.
 
 ```json
 {
@@ -37,7 +37,7 @@ category: technical
 | `published` | string | 1.0.0 | ISO-8601 with `Z` suffix |
 | `severity` | enum | 1.0.0 | `critical`, `high`, `medium`, `low`, `unknown` (lowercase) |
 | `cvss` | float \| null | 1.0.0 | CVSS v3 base score. Missing → treat as 0 for scoring. |
-| `epss` | float \| null | 1.0.0 | EPSS probability [0, 1]. Missing → fall back to live fetch (off by default in tests). |
+| `epss` | float \| null | 1.0.0 | EPSS probability [0, 1]. Missing → fall back to live fetch (off by default in tests). `ghsa` rows can carry a value: the producer's [`fetchers/ghsa.py`](https://github.com/qte77/gha-sec-feed/blob/main/src/gha_sec_feed/fetchers/ghsa.py) copies it from the advisory. |
 | `kev` | bool | 1.0.0 | Listed in CISA Known Exploited Vulnerabilities |
 | `refs` | string[] | 1.0.0 | Reference URLs (advisory, PoC, vendor) |
 | `cwes` | string[] | **1.1.0** | CWE-prefixed weakness identifiers. Default `[]`. |
