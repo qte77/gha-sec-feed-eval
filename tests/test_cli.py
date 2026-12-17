@@ -19,6 +19,7 @@ import pytest
 
 from gha_sec_feed_eval.cli import main, run
 from gha_sec_feed_eval.config import AppSettings
+from gha_sec_feed_eval.http_client import HttpClientError
 
 _FIXTURE_PATH = Path("tests/fixtures/feed-min.jsonl")
 _FIXTURE_BYTES = _FIXTURE_PATH.read_bytes()
@@ -241,6 +242,47 @@ def test_main_returns_nonzero_on_schema_drift(monkeypatch, tmp_path):
         ]
     )
     assert rc != 0
+
+
+def _feed_then(epss_answer):
+    """A fetcher that serves one matching row without EPSS, then calls
+    `epss_answer()` for the EPSS lookup."""
+    row = {
+        **json.loads(_FIXTURE_BYTES.splitlines()[0]),
+        "epss": None,
+        "refs": ["https://github.com/pydantic/pydantic"],
+    }
+
+    def _get(url: str) -> bytes:
+        return epss_answer() if "api.first.org" in url else json.dumps(row).encode("utf-8")
+
+    return _get
+
+
+def _raise_fetch_error(*_args):
+    raise HttpClientError("connection refused")
+
+
+@pytest.mark.parametrize(
+    ("fetcher", "reason"),
+    [
+        (_raise_fetch_error, "connection refused"),
+        (_feed_then(_raise_fetch_error), "connection refused"),
+        (_feed_then(lambda: b"<html>busy</html>"), "non-JSON"),
+    ],
+    ids=["feed", "epss", "epss-payload"],
+)
+def test_main_reports_fetch_error_and_returns_2(fetcher, reason, monkeypatch, tmp_path, capsys):
+    """A failed feed or EPSS fetch ends like a loader error: one clear
+    line and exit code 2, no traceback and no partial output."""
+    monkeypatch.setattr("gha_sec_feed_eval.cli.http_get", fetcher)
+    monkeypatch.delenv("GSFE_OFFLINE", raising=False)
+    rc = main(["--output-dir", str(tmp_path)])
+    assert rc == 2
+    err = capsys.readouterr().err
+    assert err.startswith("error: ")
+    assert reason in err
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_main_help_does_not_crash(capsys):

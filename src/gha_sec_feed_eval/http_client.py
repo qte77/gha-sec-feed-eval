@@ -7,6 +7,9 @@ fails loudly when:
 * the host is not in the brief-mandated allowlist, or
 * `GSFE_OFFLINE=1` is set in the environment.
 
+Scheme and host are checked again for every redirect, before the target
+is requested.
+
 The opener is dependency-injected so tests can stub the I/O without
 opening a socket. The live `@pytest.mark.network` boundary test lives
 alongside `enrich/epss.py`.
@@ -15,12 +18,14 @@ alongside `enrich/epss.py`.
 from __future__ import annotations
 
 import os
-from typing import TYPE_CHECKING
+from http.client import HTTPException
+from typing import IO, TYPE_CHECKING
 from urllib.parse import urlparse
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from http.client import HTTPMessage
 
 # Brief-mandated allowlist. Adding a 6th host requires a documented
 # brief deviation.
@@ -60,6 +65,39 @@ def _offline_mode_enabled() -> bool:
     return os.environ.get(_OFFLINE_ENV_VAR, "").strip().lower() in _OFFLINE_TRUTHY
 
 
+def _check_url(url: str) -> None:
+    """Raise unless `url` is https and its host is in the allowlist."""
+    parsed = urlparse(url)
+    if parsed.scheme != _HTTPS_SCHEME:
+        msg = f"non-https scheme not allowed: {parsed.scheme or '(empty)'!r}"
+        raise SchemeNotAllowedError(msg)
+
+    host = parsed.hostname or ""
+    if host.lower() not in _ALLOWED_HOSTS:
+        msg = f"host {host!r} is not in the allowlist"
+        raise HostNotAllowedError(msg)
+
+
+class _CheckedRedirectHandler(HTTPRedirectHandler):
+    """Follow a redirect only if its target passes `_check_url`."""
+
+    def redirect_request(
+        self,
+        req: Request,
+        fp: IO[bytes],
+        code: int,
+        msg: str,
+        headers: HTTPMessage,
+        newurl: str,
+    ) -> Request | None:
+        """Check `newurl`, then let urllib build the next request."""
+        _check_url(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_urlopen = build_opener(_CheckedRedirectHandler).open
+
+
 def get(
     url: str,
     *,
@@ -75,23 +113,16 @@ def get(
         msg = f"{_OFFLINE_ENV_VAR}=1 set — network calls are disabled"
         raise OfflineModeError(msg)
 
-    parsed = urlparse(url)
-    if parsed.scheme != _HTTPS_SCHEME:
-        msg = f"non-https scheme not allowed: {parsed.scheme or '(empty)'!r}"
-        raise SchemeNotAllowedError(msg)
+    _check_url(url)
 
-    host = parsed.hostname or ""
-    if host.lower() not in _ALLOWED_HOSTS:
-        msg = f"host {host!r} is not in the allowlist"
-        raise HostNotAllowedError(msg)
-
-    open_fn = opener if opener is not None else urlopen
+    open_fn = opener if opener is not None else _urlopen
     try:
         # Scheme + host are already validated above, so the S310 warning
         # about urlopen accepting file:/// or custom schemes is moot.
         with open_fn(Request(url), timeout=timeout) as response:  # noqa: S310
             return response.read()
-    except OSError as exc:
-        # urllib's URLError / HTTPError / socket.timeout are all OSError.
+    except (OSError, HTTPException) as exc:
+        # urllib's URLError / HTTPError / socket.timeout are all OSError;
+        # a truncated or malformed response is an HTTPException.
         msg = f"fetch failed for {url}: {exc}"
         raise HttpClientError(msg) from exc

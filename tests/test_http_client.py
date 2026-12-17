@@ -19,6 +19,12 @@ Phase 2b — module 5.
 
 from __future__ import annotations
 
+import io
+import urllib.request
+from email.message import Message
+from http.client import IncompleteRead
+from urllib.response import addinfourl
+
 import pytest
 
 from gha_sec_feed_eval.http_client import (
@@ -138,6 +144,73 @@ def test_host_check_is_case_insensitive(monkeypatch):
     assert body == b"sample body"
 
 
+# MARK: redirects
+
+
+@pytest.fixture
+def transport(monkeypatch):
+    """Replace only urllib's transport, so `get()` runs with the
+    opener it really uses. Returns the redirect table and the URLs that
+    were requested; no socket is opened."""
+    monkeypatch.delenv("GSFE_OFFLINE", raising=False)
+    redirects: dict[str, str] = {}
+    requested: list[str] = []
+
+    def _answer(_handler, request):
+        url = request.full_url
+        requested.append(url)
+        headers = Message()
+        target = redirects.get(url)
+        if target is not None:
+            headers["Location"] = target
+        response = addinfourl(io.BytesIO(b"body of " + url.encode()), headers, url)
+        response.code = 200 if target is None else 302
+        response.msg = "OK" if target is None else "Found"
+        return response
+
+    monkeypatch.setattr(urllib.request.HTTPSHandler, "https_open", _answer)
+    monkeypatch.setattr(urllib.request.HTTPHandler, "http_open", _answer)
+    monkeypatch.setattr(urllib.request.FTPHandler, "ftp_open", _answer)
+    return redirects, requested
+
+
+@pytest.mark.parametrize(
+    ("target", "error"),
+    [
+        ("https://example.com/b", HostNotAllowedError),
+        ("//example.com/b", HostNotAllowedError),
+        ("https://api.github.com.evil.com/b", HostNotAllowedError),
+        ("http://api.github.com/b", SchemeNotAllowedError),
+        ("ftp://api.github.com/b", SchemeNotAllowedError),
+    ],
+)
+def test_get_refuses_redirect_that_fails_the_url_check(target, error, transport):
+    """The allowlist limits where data comes from, not only the first
+    URL: the target of a refused redirect is never requested."""
+    redirects, requested = transport
+    start = "https://api.github.com/a"
+    redirects[start] = target
+    with pytest.raises(error):
+        get(start)
+    assert requested == [start]
+
+
+def test_get_checks_every_redirect_hop(transport):
+    redirects, requested = transport
+    first, second = "https://api.github.com/a", "https://raw.githubusercontent.com/b"
+    redirects.update({first: second, second: "https://example.com/c"})
+    with pytest.raises(HostNotAllowedError):
+        get(first)
+    assert requested == [first, second]
+
+
+def test_get_follows_redirect_within_the_allowlist(transport):
+    redirects, _ = transport
+    redirects["https://attack.mitre.org/techniques/T1190"] = "/techniques/T1190/"
+    body = get("https://attack.mitre.org/techniques/T1190")
+    assert body == b"body of https://attack.mitre.org/techniques/T1190/"
+
+
 # MARK: offline mode
 
 
@@ -192,3 +265,16 @@ def test_get_wraps_opener_failure_in_http_client_error(monkeypatch):
 
     with pytest.raises(HttpClientError):
         get("https://api.github.com/foo", opener=_failing_opener)
+
+
+def test_get_wraps_truncated_body_in_http_client_error(monkeypatch):
+    """`http.client` errors are not OSErrors: a connection that drops in
+    the middle of the body must not escape as a raw IncompleteRead."""
+    monkeypatch.delenv("GSFE_OFFLINE", raising=False)
+
+    class _Truncated(_FakeResponse):
+        def read(self) -> bytes:
+            raise IncompleteRead(b"half", 10)
+
+    with pytest.raises(HttpClientError):
+        get("https://api.github.com/foo", opener=lambda *_a, **_k: _Truncated())
