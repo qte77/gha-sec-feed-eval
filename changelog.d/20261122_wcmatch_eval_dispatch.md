@@ -6,8 +6,6 @@
   Dependabot's update runs of 2026-11-20 and 2026-11-21 fail with `dependency_file_not_resolvable`.
   uv 0.13.7 wrote the lock, which also moves `revision` 3 -> 5 and adds `default-groups` to the
   project entry; an older uv may rewrite both.
-  osv-scan on main turns green only after the SBOM auto-PR that this `uv.lock` change triggers is
-  merged, because it also scans the snapshots in `docs/SBOM/`.
 
 ### Fixed
 

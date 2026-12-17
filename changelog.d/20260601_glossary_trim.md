@@ -13,4 +13,4 @@
   [attack.mitre.org](https://attack.mitre.org/) (for TTP),
   [jsonlines.org](https://jsonlines.org/), [cisa.gov/sbom](https://www.cisa.gov/sbom),
   [yaml.org](https://yaml.org/), [toml.io](https://toml.io/),
-  plus tool repos for OSV-Scanner, Syft, and qte77/gha-sbom-action.
+  plus tool repos for OSV-Scanner and Syft.
