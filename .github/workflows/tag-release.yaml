@@ -3,11 +3,11 @@ name: tag-release
 
 # Watches main for pyproject.toml version changes (typically the
 # squash-merge of a bump-my-version release PR) and creates the
-# **signed** annotated `v$NEW` tag against the actual main commit
-# via the GitHub API (POST /repos/.../git/tags) — required by
-# the private security-posture repo's rule 03, which mandates required_signatures
-# on refs/tags/v*. Plain `git tag -a -m` would produce an unsigned
-# tag and be rejected at push.
+# annotated `v$NEW` tag against the actual main commit via the
+# GitHub API (POST /repos/.../git/tags). The commit is signed by
+# GitHub (squash merge); the tag object itself is not signed.
+# The tag rules on refs/tags/v* forbid deleting or moving a tag,
+# so a wrong tag stays.
 
 on:
   push:
@@ -25,7 +25,7 @@ jobs:
       - name: Harden Runner
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab  # v2.24.0
         with:
-          # audit: the tag step never ran; switch to block with the hosts logged by the first release
+          # audit: has not created a tag yet; switch to block with the hosts logged by the first release
           egress-policy: audit
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -49,7 +49,7 @@ jobs:
             echo "bumped=true"
           } >> "$GITHUB_OUTPUT"
 
-      - name: Create signed annotated tag via GitHub API
+      - name: Create annotated tag via GitHub API
         if: steps.detect.outputs.bumped == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -62,8 +62,7 @@ jobs:
             echo "tag v$NEW already exists; aborting"
             exit 1
           fi
-          # Create annotated tag object — GitHub signs it server-side
-          # when the request goes through web-flow (gh + GITHUB_TOKEN).
+          # Create the annotated tag object, then the ref that points to it.
           TAG_SHA=$(gh api "repos/$REPO/git/tags" \
             -f tag="v$NEW" \
             -f message="Release v$NEW" \

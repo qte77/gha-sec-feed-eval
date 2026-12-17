@@ -47,9 +47,10 @@ file disagrees with `make help`, `make help` wins.
 
 - **Direct pushes to `main` are blocked** by branch protection. All
   changes land via PR + squash-merge.
-- **Tags on `v*` require signatures** (private security-posture repo rule `03`).
-  The `tag-release.yaml` workflow creates signed tag objects via the
-  GitHub API rather than `git tag -a -m`.
+- **Tags on `v*` can't be deleted or moved** (tag rules, private
+  security-posture repo rule `03`). The `tag-release.yaml` workflow
+  creates them via the GitHub API on the squash commit, which GitHub
+  signs; the tag object itself is not signed.
 - **Pin every `uses:` to a full-length commit SHA** in any new or
   edited workflow (e.g. `actions/checkout@de0fac2e…`). Allowlisted
   actions are documented in the private security-posture repo's mandatory-actions allowlist file.
@@ -85,12 +86,11 @@ A fragment file looks like:
    opens a release PR.
 2. **Squash-merge the release PR.**
    `tag-release.yaml` triggers on push-to-`main` paths:`pyproject.toml`,
-   diffs the version line, creates the **signed** annotated `v{new}`
-   tag against the main commit via `POST /repos/.../git/tags` (signed
-   tag required by the private security-posture repo's rule `03`).
+   diffs the version line, creates the annotated `v{new}` tag against
+   the main commit via `POST /repos/.../git/tags`.
 3. **Publish release.**
    `gh workflow run publish-release.yaml` → extracts notes from the
-   `## [vX.Y.Z]` block in `CHANGELOG.md`, creates the GitHub Release,
+   `## [X.Y.Z] - DATE` block in `CHANGELOG.md`, creates the GitHub Release,
    runs Syft SBOM + `attest-build-provenance` on the source tarball.
 
 `bump-my-version` no longer touches `CHANGELOG.md` (scriv owns it).
