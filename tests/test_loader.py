@@ -95,7 +95,7 @@ def test_parse_feed_skips_whitespace_only_lines():
 # MARK: schema-version pin
 
 
-@pytest.mark.parametrize("drift", ["2.0.0", "0.9.0", "1.0.1", "1.0"])
+@pytest.mark.parametrize("drift", ["2.0.0", "0.9.0", "1.0.1", "1.0", "1.5.0"])
 def test_parse_feed_raises_schema_version_error_on_drift(drift: str):
     """ANY producer schema change is a hard stop-and-ask trigger."""
     bad_row = {**_VALID_ROW, "schema_version": drift}
@@ -152,6 +152,21 @@ def test_parse_feed_accepts_1_2_0_row_with_vendors_and_keywords_matched():
     assert parsed.schema_version == "1.2.0"
     assert parsed.vendors == ["python", "apache"]
     assert parsed.keywords_matched == ["fastapi"]
+
+
+@pytest.mark.parametrize(
+    ("version", "source", "row_id"),
+    [
+        ("1.3.0", "ghsa", "GHSA-xxxx-yyyy-zzzz"),
+        ("1.4.0", "msrc", "CVE-2026-12345"),
+    ],
+)
+def test_parse_feed_accepts_versions_that_only_add_a_source(version: str, source: str, row_id: str):
+    """1.3.0 and 1.4.0 add no field, only a `source` value each. A `ghsa`
+    row without a CVE carries its GHSA id."""
+    row = {**_VALID_ROW, "schema_version": version, "source": source, "id": row_id}
+    [parsed] = parse_feed(_jsonl(row))
+    assert (parsed.schema_version, parsed.source, parsed.id) == (version, source, row_id)
 
 
 # MARK: malformed input

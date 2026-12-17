@@ -1,8 +1,8 @@
 ---
 title: Contracts (C1 input + C2 output)
-purpose: Authoritative schemas for the C1 feed we consume and the C2 output we emit. C1 accepts schema_version 1.0.0, 1.1.0, or 1.2.0; C2 emits 1.0.0.
+purpose: Authoritative schemas for the C1 feed we consume and the C2 output we emit. Lists the accepted C1 versions and the emitted C2 version.
 created: 2026-06-01
-updated: 2026-06-05
+updated: 2026-12-17
 category: technical
 ---
 
@@ -10,7 +10,7 @@ category: technical
 
 **Source:** [raw.githubusercontent.com/qte77/gha-sec-feed/main/data/feed.jsonl](https://raw.githubusercontent.com/qte77/gha-sec-feed/main/data/feed.jsonl)
 **Format:** JSONL (one JSON object per line).
-**Accepted versions:** `schema_version` in `{"1.0.0", "1.1.0", "1.2.0"}` (see `SUPPORTED_C1_SCHEMA_VERSIONS` in [`src/gha_sec_feed_eval/models.py`](../src/gha_sec_feed_eval/models.py)). Both bumps are **additive**: 1.1.0 added `cwes` + `description`; 1.2.0 adds `vendors` + `keywords_matched` — all with safe defaults so 1.0.0 / 1.1.0 callers remain valid (per producer's [`docs/SOURCES.md` §"Schema + filter capability"](https://github.com/qte77/gha-sec-feed/blob/main/docs/SOURCES.md)). Any version outside this set is a stop-and-ask trigger — the loader rejects loudly.
+**Accepted versions:** `schema_version` in `{"1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0"}` (see `SUPPORTED_C1_SCHEMA_VERSIONS` in [`src/gha_sec_feed_eval/models.py`](../src/gha_sec_feed_eval/models.py)). All bumps are **additive**: 1.1.0 added `cwes` + `description`; 1.2.0 adds `vendors` + `keywords_matched`, all with safe defaults so older rows remain valid; 1.3.0 and 1.4.0 add no field, only the `source` values `ghsa` and `msrc` (per producer's [`docs/SCHEMA.md` §"Version history"](https://github.com/qte77/gha-sec-feed/blob/main/docs/SCHEMA.md)). Any version outside this set is a stop-and-ask trigger — the loader rejects loudly.
 
 ```json
 {
@@ -32,8 +32,8 @@ category: technical
 
 | Field | Type | Since | Notes |
 |---|---|---|---|
-| `id` | string | 1.0.0 | CVE / IOC identifier |
-| `source` | enum | 1.0.0 | `nvd`, `cisa-kev`, `epss`, `ghsa`, `osv`, `redhat`, `ubuntu`, `urlhaus`, `threatfox`, `malwarebazaar` |
+| `id` | string | 1.0.0 | CVE / IOC identifier; a `ghsa` row without a CVE carries its GHSA id |
+| `source` | enum | 1.0.0 | `nvd`, `cisa-kev`, `epss`, `ghsa`, `osv`, `redhat`, `ubuntu`, `urlhaus`, `threatfox`, `malwarebazaar`, `msrc` |
 | `published` | string | 1.0.0 | ISO-8601 with `Z` suffix |
 | `severity` | enum | 1.0.0 | `critical`, `high`, `medium`, `low`, `unknown` (lowercase) |
 | `cvss` | float \| null | 1.0.0 | CVSS v3 base score. Missing → treat as 0 for scoring. |
@@ -94,7 +94,7 @@ Single JSON object (not JSONL) with run metadata. `accepted_c1_schema_versions` 
 {
   "schema_version": "1.1.0",
   "input_schema_version": "1.0.0",
-  "accepted_c1_schema_versions": ["1.0.0", "1.1.0"],
+  "accepted_c1_schema_versions": ["1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0"],
   "input_source": "https://raw.githubusercontent.com/qte77/gha-sec-feed/main/data/feed.jsonl",
   "last_run": "2026-05-31T12:00:00Z",
   "total": 234,
