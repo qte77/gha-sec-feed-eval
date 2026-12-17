@@ -46,6 +46,17 @@ jobs:
           severity: CRITICAL,HIGH,MEDIUM
           exit-code: "0"
 
+      - name: TEMPORARY database from the ghcr.io fallback
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25  # v0.36.0
+        env:
+          TRIVY_DB_REPOSITORY: ghcr.io/aquasecurity/trivy-db:2
+        with:
+          scan-type: fs
+          cache: "false"
+          cache-dir: ${{ runner.temp }}/trivy-ghcr
+          scan-ref: .
+          exit-code: "0"
+
       - name: Upload SARIF to GitHub Code Scanning
         uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3  # v4.39.6
         with:
