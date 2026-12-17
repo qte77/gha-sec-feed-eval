@@ -128,6 +128,7 @@ def test_feedrow_rejects_non_list_refs():
         "urlhaus",
         "threatfox",
         "malwarebazaar",
+        "msrc",
     ],
 )
 def test_feedrow_accepts_documented_sources(source: str):
