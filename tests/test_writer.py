@@ -160,6 +160,30 @@ def test_priority_meta_is_valid_json_and_loads_as_meta(tmp_path):
     assert meta.accepted_c1_schema_versions == ["1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0"]
 
 
+def test_priority_meta_has_exactly_the_documented_fields(tmp_path):
+    """A field that appears or disappears is a contract change: update
+    docs/contracts.md and the C2 version with it."""
+    write_outputs(
+        _sample_rows(),
+        output_dir=tmp_path,
+        input_source="https://example.com/feed.jsonl",
+        categories_used="categories/default.yaml",
+        last_run=_NOW,
+    )
+    meta = json.loads((tmp_path / "priority-meta.json").read_text(encoding="utf-8"))
+    assert meta["schema_version"] == "2.0.0"
+    assert set(meta) == {
+        "schema_version",
+        "accepted_c1_schema_versions",
+        "input_source",
+        "last_run",
+        "total",
+        "by_category",
+        "by_source",
+        "categories_used",
+    }
+
+
 # MARK: REPORT.md
 
 

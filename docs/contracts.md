@@ -51,7 +51,7 @@ category: technical
 ## C2 — Output (emitted to `data/priority.jsonl`)
 
 **Format:** JSONL. One C2 object per row that passed the category filter.
-**Schema:** C2 inherits every C1 field (so per-row `schema_version` is **forwarded** from the input row) and adds the enrichment fields below. The C2 envelope schema — i.e. the priority-meta.json shape, which carries the eval-side version declaration — is at `1.2.0`. 1.1.0 added `accepted_c1_schema_versions` and `matched_keywords`; 1.2.0 changes no field, but KEV-listed rows from sources other than `cisa-kev` score up to 2.0 higher (see [`docs/scoring.md`](scoring.md)). The eval's compat range is published per-run in `priority-meta.json.accepted_c1_schema_versions`.
+**Schema:** C2 inherits every C1 field (so per-row `schema_version` is **forwarded** from the input row) and adds the enrichment fields below. The C2 envelope schema — i.e. the priority-meta.json shape, which carries the eval-side version declaration — is at `2.0.0`. 1.1.0 added `accepted_c1_schema_versions` and `matched_keywords`; 1.2.0 changes no field, but KEV-listed rows from sources other than `cisa-kev` score up to 2.0 higher (see [`docs/scoring.md`](scoring.md)); 2.0.0 removes `input_schema_version` from priority-meta.json, which was always `1.0.0` whatever was read. The version of each row is its own `schema_version`. The eval's compat range is published per-run in `priority-meta.json.accepted_c1_schema_versions`.
 
 ```json
 {
@@ -92,8 +92,7 @@ Single JSON object (not JSONL) with run metadata. `accepted_c1_schema_versions` 
 
 ```json
 {
-  "schema_version": "1.2.0",
-  "input_schema_version": "1.0.0",
+  "schema_version": "2.0.0",
   "accepted_c1_schema_versions": ["1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0"],
   "input_source": "https://raw.githubusercontent.com/qte77/gha-sec-feed/main/data/feed.jsonl",
   "last_run": "2026-05-31T12:00:00Z",
