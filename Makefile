@@ -56,9 +56,9 @@ setup_lychee:  ## Install lychee link checker (override LYCHEE_URL / LYCHEE_BIN 
 # MARK: QUALITY
 
 
-lint:  ## ruff check
+lint:  ## ruff format --check + ruff check
 	echo "--- lint"
-	uv run ruff check $(RUFF_QUIET) .
+	uv run ruff format --check $(RUFF_QUIET) . && uv run ruff check $(RUFF_QUIET) .
 
 autofix:  ## ruff format + ruff check --fix
 	uv run ruff format $(RUFF_QUIET) . && uv run ruff check --fix $(RUFF_QUIET) .
@@ -85,9 +85,9 @@ test:  ## pytest
 	echo "--- test"
 	uv run pytest $(PYTEST_QUIET)
 
-test_cov:  ## pytest with coverage (--cov-fail-under=0 until 2b lands tests; brief mandates 70 from 2b on)
+test_cov:  ## pytest with coverage (at least 70%, as in CI)
 	echo "--- test_cov"
-	uv run pytest --cov=src --cov-fail-under=0 $(PYTEST_QUIET)
+	uv run pytest --cov=src --cov-fail-under=70 $(PYTEST_QUIET)
 
 retest:  ## rerun last failed tests only
 	uv run pytest --lf -x

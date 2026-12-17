@@ -34,6 +34,10 @@ def _parse_line(line: str, line_no: int) -> FeedRow:
         msg = f"line {line_no}: invalid JSON ({exc.msg})"
         raise LoaderError(msg) from exc
 
+    if not isinstance(payload, dict):
+        msg = f"line {line_no}: not a JSON object"
+        raise LoaderError(msg)
+
     observed_version = payload.get("schema_version")
     if observed_version not in SUPPORTED_C1_SCHEMA_VERSIONS:
         msg = (

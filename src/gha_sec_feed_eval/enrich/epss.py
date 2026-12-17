@@ -40,9 +40,13 @@ def _build_url(cve_id: str) -> str:
 def _parse_score(body: bytes) -> float | None:
     try:
         envelope = json.loads(body)
-    except json.JSONDecodeError as exc:
-        msg = f"EPSS API returned non-JSON payload: {exc.msg}"
+    except ValueError as exc:  # invalid JSON or invalid UTF-8
+        msg = f"EPSS API returned non-JSON payload: {exc}"
         raise EpssFetchError(msg) from exc
+
+    if not isinstance(envelope, dict):
+        msg = "EPSS API payload is not a JSON object"
+        raise EpssFetchError(msg)
 
     if envelope.get("status") != "OK":
         msg = f"EPSS API status not OK: {envelope.get('status')!r}"
@@ -52,11 +56,10 @@ def _parse_score(body: bytes) -> float | None:
     if not data:
         return None
 
-    raw = data[0].get("epss")
     try:
-        return float(raw)
-    except (TypeError, ValueError) as exc:
-        msg = f"EPSS payload has non-numeric epss field: {raw!r}"
+        return float(data[0]["epss"])
+    except (LookupError, TypeError, ValueError) as exc:
+        msg = f"EPSS payload has no numeric epss field: {exc!r}"
         raise EpssFetchError(msg) from exc
 
 

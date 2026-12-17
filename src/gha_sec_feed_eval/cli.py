@@ -16,8 +16,9 @@ from typing import TYPE_CHECKING
 from gha_sec_feed_eval.config import AppSettings
 from gha_sec_feed_eval.enrich.attack import AttackMapping, load_attack_mapping
 from gha_sec_feed_eval.enrich.d3fend import D3fendMapping, load_d3fend_mapping
-from gha_sec_feed_eval.enrich.epss import resolve_epss
+from gha_sec_feed_eval.enrich.epss import EpssFetchError, resolve_epss
 from gha_sec_feed_eval.filter import load_categories, matched_categories, matched_keywords
+from gha_sec_feed_eval.http_client import HttpClientError
 from gha_sec_feed_eval.http_client import get as http_get
 from gha_sec_feed_eval.loader import LoaderError, parse_feed
 from gha_sec_feed_eval.models import FeedRow, PriorityRow
@@ -78,7 +79,12 @@ def run(
     else:
         feed_bytes = http_get(settings.feed_url)
         input_source = settings.feed_url
-    rows = parse_feed(feed_bytes.decode("utf-8"))
+    try:
+        feed_text = feed_bytes.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        msg = f"feed is not valid UTF-8: {exc}"
+        raise LoaderError(msg) from exc
+    rows = parse_feed(feed_text)
 
     categories = load_categories(settings.categories_file)
     attack = load_attack_mapping(settings.attack_data_path)
@@ -160,6 +166,9 @@ def main(argv: list[str] | None = None) -> int:
         run(settings, http_get=http_get, input_file=args.input_file)
     except LoaderError as exc:
         print(f"error: feed loader failed: {exc}", file=sys.stderr)
+        return 2
+    except (HttpClientError, EpssFetchError) as exc:
+        print(f"error: download failed: {exc}", file=sys.stderr)
         return 2
     except FileNotFoundError as exc:
         print(f"error: input file not found: {exc}", file=sys.stderr)
