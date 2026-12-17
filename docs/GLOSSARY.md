@@ -2,7 +2,7 @@
 title: Glossary
 purpose: Expansions for every abbreviation used across this repo. Single source of truth - other docs link here instead of re-defining inline.
 created: 2026-06-01
-updated: 2026-06-01
+updated: 2026-12-17
 category: technical
 ---
 

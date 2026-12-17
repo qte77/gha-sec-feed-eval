@@ -114,6 +114,7 @@ redirects to a host outside the list fails too.
 - Pin to a released tag (or SHA); `main` may change without notice.
 - The C2 schema version is declared per run in
   `priority-meta.json.schema_version`; additive changes bump the minor,
-  breaking changes the major.
+  breaking changes the major. Changed score values with the same fields count
+  as a minor bump.
 - Accepted C1 schema versions are listed in
   [`docs/contracts.md`](contracts.md).

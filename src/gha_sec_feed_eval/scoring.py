@@ -42,7 +42,7 @@ _THIS_WEEK_THRESHOLD = 5.0
 
 def has_active_exploit(row: FeedRow) -> bool:
     """Heuristic per docs/scoring.md §"Active-exploit heuristic"."""
-    if row.source == Source.cisa_kev:
+    if row.kev or row.source == Source.cisa_kev:
         return True
     for ref in row.refs:
         parsed = urlparse(ref)
