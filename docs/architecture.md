@@ -23,7 +23,7 @@ src/gha_sec_feed_eval/
   __main__.py            python -m gha_sec_feed_eval → cli.main
   config.py              AppSettings(BaseSettings) — GSFE_ env prefix
   models.py              pydantic strict: FeedRow (C1), PriorityRow (C2), Meta
-  loader.py              fetch + validate C1 (schema_version pinned to 1.0.0)
+  loader.py              fetch + validate C1 (only accepted schema_versions)
   filter.py              apply categories/default.yaml
   scoring.py             priority_score() + priority_category() per locked spec
   enrich/
@@ -40,7 +40,7 @@ src/gha_sec_feed_eval/
 ```text
 C1 feed.jsonl
    │
-   ▼ loader.parse() — pydantic strict; accept schema_version in {"1.0.0", "1.1.0"} (see SUPPORTED_C1_SCHEMA_VERSIONS)
+   ▼ loader.parse() — pydantic strict; accept only SUPPORTED_C1_SCHEMA_VERSIONS
    │
    ▼ filter.apply() — categories/default.yaml; matched_categories per row
    │
@@ -70,9 +70,9 @@ C1 feed.jsonl
 
 ## Contracts
 
-See [`docs/contracts.md`](contracts.md). C1 input is pinned at
-`schema_version: "1.0.0"`; C2 output emitted at `1.0.0`. Any producer
-schema bump (e.g., to 2.0.0) is a stop-and-ask trigger.
+See [`docs/contracts.md`](contracts.md) for the accepted C1 versions and
+the emitted C2 version. Any producer schema bump outside that list is a
+stop-and-ask trigger.
 
 ## Reusable workflow shape
 
