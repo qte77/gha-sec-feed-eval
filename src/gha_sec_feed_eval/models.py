@@ -1,7 +1,6 @@
 """Pydantic v2 strict contracts for C1 input, C2 output, and run meta.
 
-C1 and C2 schemas are pinned at `schema_version: "1.0.0"`. See
-`docs/contracts.md` for the authoritative spec and `docs/scoring.md`
+See `docs/contracts.md` for the authoritative spec and `docs/scoring.md`
 for the locked priority formula. Strict mode (`extra="forbid"` +
 typed validators) ensures inbound rows fail loudly on schema drift
 rather than silently downgrading.
@@ -16,10 +15,11 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StrictBool, St
 
 # C1 schema versions the eval accepts. Producer's 1.1.0 adds `cwes` + `description`
 # additively (gha-sec-feed/docs/SOURCES.md §"Schema + filter capability"); 1.2.0 adds
-# `vendors` + `keywords_matched` additively (§"Schema 1.2.0"). Loader gates on this
-# set; FeedRow.schema_version stays unconstrained so the validation error surfaces at
-# the loader boundary, not as a pydantic Literal-mismatch.
-SUPPORTED_C1_SCHEMA_VERSIONS: tuple[str, ...] = ("1.0.0", "1.1.0", "1.2.0")
+# `vendors` + `keywords_matched` additively (§"Schema 1.2.0"); 1.3.0 and 1.4.0 add only
+# a `source` value each (`ghsa`, `msrc`). Loader gates on this set;
+# FeedRow.schema_version stays unconstrained so the validation error surfaces at the
+# loader boundary, not as a pydantic Literal-mismatch.
+SUPPORTED_C1_SCHEMA_VERSIONS: tuple[str, ...] = ("1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0")
 
 # We deliberately do NOT enable `strict=True` at model scope because it
 # would reject ISO-8601 strings → datetime and string-value → enum
@@ -31,7 +31,7 @@ _STRICT = ConfigDict(extra="forbid", frozen=False)
 
 
 class Source(StrEnum):
-    """C1 `source` enum — the 10 documented feed origins."""
+    """C1 `source` enum — the documented feed origins."""
 
     nvd = "nvd"
     cisa_kev = "cisa-kev"
@@ -43,6 +43,7 @@ class Source(StrEnum):
     urlhaus = "urlhaus"
     threatfox = "threatfox"
     malwarebazaar = "malwarebazaar"
+    msrc = "msrc"
 
 
 class Severity(StrEnum):
