@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import os
 from typing import TYPE_CHECKING
+from urllib.parse import quote
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -34,7 +35,7 @@ def _offline_mode_enabled() -> bool:
 
 
 def _build_url(cve_id: str) -> str:
-    return f"{_EPSS_API_URL}?cve={cve_id}"
+    return f"{_EPSS_API_URL}?cve={quote(cve_id, safe='')}"
 
 
 def _parse_score(body: bytes) -> float | None:

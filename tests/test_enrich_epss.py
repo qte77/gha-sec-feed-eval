@@ -18,6 +18,7 @@ Phase 2b — module 8.
 from __future__ import annotations
 
 import json
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
@@ -25,10 +26,10 @@ from gha_sec_feed_eval.enrich.epss import EpssFetchError, resolve_epss
 from gha_sec_feed_eval.models import FeedRow
 
 
-def _row(epss: float | None) -> FeedRow:
+def _row(epss: float | None, row_id: str = "CVE-2026-12345") -> FeedRow:
     return FeedRow.model_validate(
         {
-            "id": "CVE-2026-12345",
+            "id": row_id,
             "source": "nvd",
             "published": "2026-05-31T00:00:00Z",
             "severity": "high",
@@ -135,6 +136,28 @@ def test_resolve_epss_uses_https(monkeypatch):
 
     resolve_epss(_row(epss=None), http_get=_stub_get)
     assert captured[0].startswith("https://")
+
+
+@pytest.mark.parametrize(
+    "row_id",
+    ["CVE-1&cve=CVE-2&envelope=false", "CVE-1#x", "CVE-1\n::error::x", "CVE-1 ##[x]%0A", "é"],
+)
+def test_resolve_epss_sends_any_id_as_the_single_cve_parameter(row_id: str, monkeypatch):
+    """An id from the feed can't add parameters to the request, cut it
+    short or put characters into the URL that the log would act on."""
+    monkeypatch.delenv("GSFE_OFFLINE", raising=False)
+    requested: list[str] = []
+
+    def _get(url: str) -> bytes:
+        requested.append(url)
+        return _fixture_response(0.5)
+
+    resolve_epss(_row(None, row_id), http_get=_get)
+    [url] = requested
+    assert parse_qs(urlsplit(url).query, keep_blank_values=True) == {"cve": [row_id]}
+    assert url.isascii()
+    assert url.isprintable()
+    assert "[" not in url
 
 
 def test_resolve_epss_handles_empty_data_array(monkeypatch):
