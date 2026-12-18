@@ -16,7 +16,7 @@ Types of changes:
 
 <!-- scriv-insert-here -->
 
-## [0.1.0] - 2026-12-17
+## [0.1.0] - 2026-12-18
 
 First release: a reusable workflow and a CLI that rank a security-advisory feed against your stack.
 
@@ -46,19 +46,20 @@ First release: a reusable workflow and a CLI that rank a security-advisory feed 
 - **EPSS** (`enrich/epss.py`): the value in the feed row comes first. Without one, the score is fetched from
   `api.first.org`, or left empty when `GSFE_OFFLINE` is set. One failed lookup stops the run.
 - **CLI** (`python -m gha_sec_feed_eval`): settings come from `GSFE_` environment variables or options.
-  `--input-file` reads a local feed instead of `--feed-url`. A failed download, a feed that cannot be read or
-  a missing input file ends with one `error:` line and exit code 2.
+  `--input-file` reads a local feed instead of `--feed-url`. A failed download, a response over 20 MB, a feed
+  that cannot be read or a missing input file ends with one `error:` line and exit code 2.
 
 #### Workflows
 
 - `eval.yaml`: the reusable workflow. `eval_ref` is required and must equal the ref in `uses:`. Outputs are
   `relevant_count` and `priority_artifact`. `categories_file` is looked up in the evaluator's checkout, not
-  in the caller's repo.
+  in the caller's repo. The job stops after 10 minutes.
 - `eval-dispatch.yaml`: runs `eval.yaml` by hand in this repo.
 - Checks: `validate.yaml` (ruff, pyright, complexipy, markdownlint, pytest with at least 70% coverage),
   CodeQL, Trivy, OSV-Scanner, gitleaks, actionlint and a link check.
 - Release in three steps: `bump-my-version.yaml`, `tag-release.yaml` and `publish-release.yaml`. Each GitHub
-  release carries a source tarball and a Syft SBOM, both with a build provenance attestation.
+  release carries a source tarball and a Syft SBOM, both with a build provenance attestation. Notes, tarball
+  and SBOM all come from the tag.
 - Dependabot opens one grouped pull request per ecosystem.
 
 #### Documentation and development
@@ -82,18 +83,28 @@ For callers that pinned an earlier commit on `main`:
 - A `feed_url` that redirects to a host outside the list, or to a URL without https, fails. So does a URL with
   a user name or a port other than 443. Earlier commits followed such a redirect.
 - A failed download ends with exit code 2 instead of a traceback and exit code 1.
+- A response over 20 MB stops the run, and the eval job stops after 10 minutes. Earlier commits had neither
+  limit.
+- `REPORT.md` shows an id with characters other than letters, digits and hyphens as code. `priority.jsonl`
+  keeps every id unchanged.
+- A line separator character (U+2028, U+2029 or U+0085) inside a description no longer stops the run with an
+  "invalid JSON" error.
 
 ### Security
 
 - The evaluator contacts five hosts only, over https: `raw.githubusercontent.com`, `api.github.com`,
   `attack.mitre.org`, `d3fend.mitre.org` and `api.first.org`. Every redirect must pass the same check before it
   is followed. `GSFE_OFFLINE` turns all requests off.
+- An id from the feed cannot add headings, links, HTML or mentions to `REPORT.md`, parameters to the EPSS
+  request, or workflow commands to the job log.
 - All third-party actions and workflows are pinned to a full commit SHA with the exact version in a comment.
-  Workflows start from `permissions: {}`, and each job gets only what it needs.
+  Workflows start from `permissions: {}`, and each job gets only what it needs. The eval job does not keep the
+  GitHub token in its checkout.
 - harden-runner blocks connections to unlisted hosts in `actionlint`, `codeql`, `gitleaks`, `trivy` and
   `validate`. In `eval`, `links-fail-fast`, `bump-my-version`, `tag-release` and `publish-release` it only logs
   them; each file says why.
 - Dependencies are locked in `uv.lock`, limited to releases before 2026-10-23. The lock includes the fixed
   versions for the advisories found during development, in anyio, certifi, pydantic-settings, urllib3 and
-  wcmatch.
+  wcmatch. The eval job installs exactly what the lock file lists and fails if the file is out of date. The
+  versions of uv and of the build backend are fixed too.
 - The tag `v0.1.0` points to a commit signed by GitHub. The tag object itself is not signed.
