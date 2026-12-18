@@ -60,7 +60,9 @@ def parse_feed(text: str) -> list[FeedRow]:
     raises; subsequent lines are not parsed.
     """
     rows: list[FeedRow] = []
-    for line_no, raw_line in enumerate(text.splitlines(), start=1):
+    # Not splitlines(): it also splits at characters such as U+2028, which
+    # JSON allows inside a string. A `\r` before the `\n` is JSON whitespace.
+    for line_no, raw_line in enumerate(text.split("\n"), start=1):
         if _is_blank(raw_line):
             continue
         rows.append(_parse_line(raw_line, line_no))
