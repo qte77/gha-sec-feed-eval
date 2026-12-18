@@ -15,7 +15,7 @@ output and a Markdown report. Ships as both a reusable GHA workflow
 Both surfaces share the same package code; the workflow is a thin
 wrapper.
 
-## Module map (lands in 2b)
+## Module map
 
 ```text
 src/gha_sec_feed_eval/

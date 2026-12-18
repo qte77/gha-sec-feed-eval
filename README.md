@@ -4,7 +4,7 @@
 > now — as a reusable GitHub Actions workflow or a standalone CLI.
 
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
-[![Version](https://img.shields.io/badge/version-0.0.0-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.1.0-blue)](CHANGELOG.md)
 [![CodeQL](https://github.com/qte77/gha-sec-feed-eval/actions/workflows/codeql.yaml/badge.svg)](https://github.com/qte77/gha-sec-feed-eval/actions/workflows/codeql.yaml)
 [![validate](https://github.com/qte77/gha-sec-feed-eval/actions/workflows/validate.yaml/badge.svg)](https://github.com/qte77/gha-sec-feed-eval/actions/workflows/validate.yaml)
 

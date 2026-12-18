@@ -1,7 +1,7 @@
 ---
 # Reusable evaluator workflow — consumers call this from their own
-# scheduled workflows. See docs/consumer-guide.md (lands in 2d) for
-# the integration recipe.
+# scheduled workflows. See docs/consumer-guide.md for the integration
+# recipe.
 name: sec-eval
 
 on:

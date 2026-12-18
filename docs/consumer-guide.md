@@ -6,10 +6,6 @@ updated: 2026-12-17
 category: technical
 ---
 
-> **Status:** `v0.1.0` is not tagged yet (tracked in issue #5). Until it
-> is, pin `uses:` and `eval_ref:` to a commit SHA on `main` instead of
-> `v0.1.0`.
-
 ## Minimal caller
 
 ```yaml
