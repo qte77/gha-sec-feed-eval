@@ -109,3 +109,7 @@ Human-readable Markdown rendered by `writer.py`. Sections: Act-Now,
 This-Week, Monitor (each capped at 50 rows; link to raw `priority.jsonl`),
 Top ATT&CK techniques, By source, Methodology. Frontmatter satisfies
 markdownlint MD041.
+
+The feed sets no format for `id`. An id with characters other than letters,
+digits and hyphens is shown as code, and characters that could break the table
+appear as `\u{<hex>}`. Read ids from `priority.jsonl`, which keeps them unchanged.

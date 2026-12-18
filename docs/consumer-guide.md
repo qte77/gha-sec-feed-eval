@@ -105,6 +105,11 @@ port (443) and without a user name. Any other `feed_url` is rejected. Every
 redirect gets the same check before it is followed, so a `feed_url` that
 redirects to a host outside the list fails too.
 
+## Limits
+
+- A response over 20 MB stops the run with an error and exit code 2.
+- The eval job stops after 10 minutes.
+
 ## Compatibility
 
 - Pin to a released tag (or SHA); `main` may change without notice.

@@ -15,6 +15,8 @@ from __future__ import annotations
 import json
 from datetime import UTC, datetime
 
+import pytest
+
 from gha_sec_feed_eval.models import PriorityRow
 from gha_sec_feed_eval.writer import build_meta, write_outputs
 
@@ -342,6 +344,52 @@ def test_report_md_contains_every_cve_id(tmp_path):
     report = (tmp_path / "REPORT.md").read_text(encoding="utf-8")
     for row in rows:
         assert row.id in report
+
+
+def _report_lines_for_id(row_id: str, tmp_path) -> list[str]:
+    write_outputs(
+        [_priority(row_id)],
+        output_dir=tmp_path,
+        input_source="https://example.com/feed.jsonl",
+        categories_used="categories/default.yaml",
+        last_run=_NOW,
+    )
+    return (tmp_path / "REPORT.md").read_text(encoding="utf-8").splitlines()
+
+
+@pytest.mark.parametrize(
+    ("row_id", "cell"),
+    [
+        ("GHSA-jfh8-c2jp-5v3q", "GHSA-jfh8-c2jp-5v3q"),
+        ("RHSA-2026:1234", "`RHSA-2026:1234`"),
+        (
+            "CVE-1\n\n# Title\n[x](https://e.com)",
+            r"`CVE-1\u{a}\u{a}# Title\u{a}[x](https://e.com)`",
+        ),
+        ("CVE-1\r\u2028\u2029\x85", r"`CVE-1\u{d}\u{2028}\u{2029}\u{85}`"),
+        ("CVE-1 | 10.0 |", r"`CVE-1 \u{7c} 10.0 \u{7c}`"),
+        ("CVE-1\\|", r"`CVE-1\u{5c}\u{7c}`"),
+        ("CVE-1` <img src=x> `", r"`CVE-1\u{60} <img src=x> \u{60}`"),
+        ("<details>", "`<details>`"),
+        ("@name", "`@name`"),
+        ("www.example.com", "`www.example.com`"),
+        ("CVE-1\x1b[31m\x00\u202e", r"`CVE-1\u{1b}[31m\u{0}\u{202e}`"),
+    ],
+)
+def test_report_md_shows_an_id_as_plain_text(row_id: str, cell: str, tmp_path):
+    """Only letters, digits and hyphens appear as they are. Any other id is
+    one code span, where Markdown, HTML and @name have no effect, with the
+    characters made visible that could end the span, the cell or the line."""
+    lines = _report_lines_for_id(row_id, tmp_path)
+    assert f"| 9.0 | {cell} | 9.8 | nvd | T1190 |" in lines
+    assert len(lines) == len(_report_lines_for_id("CVE-1", tmp_path))
+
+
+def test_priority_jsonl_keeps_the_id_unchanged(tmp_path):
+    row_id = "CVE-1\n| <b>@name"
+    _report_lines_for_id(row_id, tmp_path)
+    [line] = (tmp_path / "priority.jsonl").read_text(encoding="utf-8").splitlines()
+    assert json.loads(line)["id"] == row_id
 
 
 def test_report_md_frontmatter_satisfies_md041(tmp_path):

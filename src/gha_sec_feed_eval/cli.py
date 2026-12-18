@@ -23,6 +23,7 @@ from gha_sec_feed_eval.http_client import get as http_get
 from gha_sec_feed_eval.loader import LoaderError, parse_feed
 from gha_sec_feed_eval.models import FeedRow, PriorityRow
 from gha_sec_feed_eval.scoring import priority_category, priority_score
+from gha_sec_feed_eval.text import visible
 from gha_sec_feed_eval.writer import write_outputs
 
 if TYPE_CHECKING:
@@ -158,6 +159,16 @@ def _settings_from_args(args: argparse.Namespace) -> AppSettings:
     return AppSettings(**overrides)
 
 
+def _print_error(message: str) -> None:
+    """Print one line that GitHub's runner does not read as a command.
+
+    The message can quote the feed or a server's answer. The runner acts on
+    `::name::` at the start of a line and on `##[name]` anywhere in one.
+    """
+    line = visible(message).replace("##[", r"##\u{5b}")
+    print(f"error: {line}", file=sys.stderr)
+
+
 def main(argv: list[str] | None = None) -> int:
     """Entry point for argparse — returns a Unix exit code."""
     args = _build_argparser().parse_args(argv)
@@ -165,12 +176,12 @@ def main(argv: list[str] | None = None) -> int:
     try:
         run(settings, http_get=http_get, input_file=args.input_file)
     except LoaderError as exc:
-        print(f"error: feed loader failed: {exc}", file=sys.stderr)
+        _print_error(f"feed loader failed: {exc}")
         return 2
     except (HttpClientError, EpssFetchError) as exc:
-        print(f"error: download failed: {exc}", file=sys.stderr)
+        _print_error(f"download failed: {exc}")
         return 2
     except FileNotFoundError as exc:
-        print(f"error: input file not found: {exc}", file=sys.stderr)
+        _print_error(f"input file not found: {exc}")
         return 2
     return 0
