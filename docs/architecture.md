@@ -31,6 +31,7 @@ src/gha_sec_feed_eval/
     d3fend.py            ATT&CK → D3FEND countermeasure IDs (vendored)
     epss.py              EPSS lookup (fallback when C1.epss is null)
   writer.py              C2 priority.jsonl + priority-meta.json + REPORT.md
+  text.py                makes feed text safe to show in the report and the log
   http_client.py         5-host allowlist; only egress chokepoint
   cli.py                 argparse → settings → loader → filter → score → enrich → writer
 ```

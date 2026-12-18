@@ -223,3 +223,29 @@ def test_property_round_trip_through_loader(cvss: float | None, epss: float | No
     expected = FeedRow.model_validate(row_dict)
     [actual] = parse_feed(json.dumps(row_dict))
     assert actual == expected
+
+
+# MARK: line ends
+
+
+@pytest.mark.parametrize("char", ["\u2028", "\u2029", "\x85"])
+def test_parse_feed_splits_rows_at_newlines_only(char: str):
+    """JSON allows these characters unescaped in a string, and the producer
+    writes them that way. One such row must not stop the whole run."""
+    row = {**_VALID_ROW, "description": f"first{char}second"}
+    text = json.dumps(row, ensure_ascii=False) + "\n" + json.dumps(_VALID_ROW_2) + "\n"
+    result = parse_feed(text)
+    assert [r.id for r in result] == ["CVE-2026-12345", "CVE-2026-99999"]
+    assert result[0].description == row["description"]
+
+
+def test_parse_feed_accepts_crlf_line_ends():
+    text = json.dumps(_VALID_ROW) + "\r\n\r\n" + json.dumps(_VALID_ROW_2) + "\r\n"
+    assert [r.id for r in parse_feed(text)] == ["CVE-2026-12345", "CVE-2026-99999"]
+
+
+@given(description=st.text())
+def test_property_any_description_survives_the_producers_serializer(description: str):
+    """The producer writes each row with `model_dump_json()`."""
+    row = FeedRow.model_validate({**_VALID_ROW, "description": description})
+    assert parse_feed(row.model_dump_json() + "\n") == [row]

@@ -301,6 +301,36 @@ def test_main_reports_bad_download_and_returns_2(fetcher, reason, monkeypatch, t
     assert list(tmp_path.iterdir()) == []
 
 
+def _feed_with_schema_version(version: str) -> bytes:
+    return json.dumps({"schema_version": version}).encode("utf-8")
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["x\n::error::y", "x\r\u2028\x85::stop-commands::y", "x##[add-mask]y", "\x1b[31mx\u202e\x00"],
+    ids=["newline", "other-line-ends", "command-inside-the-line", "terminal"],
+)
+@pytest.mark.parametrize("source", ["feed", "download"])
+def test_main_prints_errors_as_one_line_without_runner_commands(
+    source, text, monkeypatch, tmp_path, capsys
+):
+    """GitHub's runner acts on `::name::` at the start of a log line and on
+    `##[name]` anywhere in it."""
+
+    def _get(_url: str) -> bytes:
+        if source == "feed":
+            return _feed_with_schema_version(text)
+        raise HttpClientError(text)
+
+    monkeypatch.setattr("gha_sec_feed_eval.cli.http_get", _get)
+    assert main(["--output-dir", str(tmp_path)]) == 2
+    err = capsys.readouterr().err
+    assert err.startswith("error: ")
+    assert err.endswith("\n")
+    assert err[:-1].isprintable()
+    assert "##[" not in err
+
+
 def test_main_help_does_not_crash(capsys):
     """`--help` exits with SystemExit(0) and prints usage to stdout."""
     with pytest.raises(SystemExit) as excinfo:

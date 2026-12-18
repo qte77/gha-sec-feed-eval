@@ -22,7 +22,7 @@ from __future__ import annotations
 import io
 import urllib.request
 from email.message import Message
-from http.client import IncompleteRead
+from http.client import HTTPResponse
 from urllib.response import addinfourl
 
 import pytest
@@ -32,6 +32,7 @@ from gha_sec_feed_eval.http_client import (
     HostNotAllowedError,
     HttpClientError,
     OfflineModeError,
+    ResponseTooLargeError,
     SchemeNotAllowedError,
     get,
 )
@@ -50,11 +51,13 @@ _EXPECTED_HOSTS = frozenset(
 class _FakeResponse:
     """Stand-in for urllib's response object — `.read()` returns bytes."""
 
-    def __init__(self, body: bytes = b"ok"):
-        self._body = body
+    length = None
 
-    def read(self) -> bytes:
-        return self._body
+    def __init__(self, body: bytes = b"ok"):
+        self._body = io.BytesIO(body)
+
+    def read(self, size: int = -1) -> bytes:
+        return self._body.read(size)
 
     def __enter__(self) -> _FakeResponse:
         return self
@@ -193,6 +196,7 @@ def transport(request, monkeypatch):
         if target is not None:
             headers["Location"] = target
         response = addinfourl(io.BytesIO(b"body of " + url.encode()), headers, url)
+        response.length = None
         response.code = 200 if target is None else request.param
         response.msg = "OK" if target is None else "Redirect"
         return response
@@ -305,14 +309,75 @@ def test_get_wraps_opener_failure_in_http_client_error(monkeypatch):
         get("https://api.github.com/foo", opener=_failing_opener)
 
 
-def test_get_wraps_truncated_body_in_http_client_error(monkeypatch):
-    """`http.client` errors are not OSErrors: a connection that drops in
-    the middle of the body must not escape as a raw IncompleteRead."""
+class _Socket:
+    """A connection on which the server has already sent `raw` and left."""
+
+    def __init__(self, raw: bytes):
+        self._raw = raw
+
+    def makefile(self, _mode: str) -> io.BytesIO:
+        return io.BytesIO(self._raw)
+
+
+def _opener_for(headers: bytes, body: bytes):
+    """An opener that returns http.client's own response for these bytes."""
+
+    def _open(_request, timeout: float = 30) -> HTTPResponse:
+        _ = timeout
+        response = HTTPResponse(_Socket(b"HTTP/1.1 200 OK\r\n" + headers + b"\r\n" + body))
+        response.begin()
+        return response
+
+    return _open
+
+
+_FRAMINGS = pytest.mark.parametrize(
+    "frame",
+    [
+        lambda body: (b"Content-Length: %d\r\n" % len(body), body),
+        lambda body: (
+            b"Transfer-Encoding: chunked\r\n",
+            b"%x\r\n%b\r\n0\r\n\r\n" % (len(body), body),
+        ),
+        lambda body: (b"Connection: close\r\n", body),
+    ],
+    ids=["content-length", "chunked", "until-close"],
+)
+
+
+@_FRAMINGS
+def test_get_returns_a_body_up_to_the_size_limit(frame, monkeypatch):
     monkeypatch.delenv("GSFE_OFFLINE", raising=False)
+    monkeypatch.setattr("gha_sec_feed_eval.http_client._MAX_RESPONSE_BYTES", 10)
+    opener = _opener_for(*frame(b"0123456789"))
+    assert get("https://api.github.com/foo", opener=opener) == b"0123456789"
 
-    class _Truncated(_FakeResponse):
-        def read(self) -> bytes:
-            raise IncompleteRead(b"half", 10)
 
+@_FRAMINGS
+def test_get_refuses_a_body_over_the_size_limit(frame, monkeypatch):
+    monkeypatch.delenv("GSFE_OFFLINE", raising=False)
+    monkeypatch.setattr("gha_sec_feed_eval.http_client._MAX_RESPONSE_BYTES", 10)
+    with pytest.raises(ResponseTooLargeError, match="10 bytes"):
+        get("https://api.github.com/foo", opener=_opener_for(*frame(b"0123456789A")))
+
+
+def test_response_too_large_error_is_http_client_error_subclass():
+    """So the command line reports it like any failed download (exit code 2)."""
+    assert issubclass(ResponseTooLargeError, HttpClientError)
+
+
+@pytest.mark.parametrize(
+    ("headers", "body"),
+    [
+        (b"Content-Length: 10\r\n", b"half"),
+        (b"Content-Length: 10\r\n", b""),
+        (b"Transfer-Encoding: chunked\r\n", b"a\r\nhalf"),
+    ],
+    ids=["content-length", "content-length-no-body", "chunked"],
+)
+def test_get_wraps_truncated_body_in_http_client_error(headers, body, monkeypatch):
+    """A connection that drops in the middle of the body is an error, not a
+    short body: an empty one would look like a feed without rows."""
+    monkeypatch.delenv("GSFE_OFFLINE", raising=False)
     with pytest.raises(HttpClientError):
-        get("https://api.github.com/foo", opener=lambda *_a, **_k: _Truncated())
+        get("https://api.github.com/foo", opener=_opener_for(headers, body))

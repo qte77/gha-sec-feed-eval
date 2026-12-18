@@ -8,12 +8,14 @@ downstream CI + consumer wiring lands in 2b.
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from gha_sec_feed_eval.models import Meta
+from gha_sec_feed_eval.text import visible
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -24,6 +26,7 @@ _PRIORITY_JSONL = "priority.jsonl"
 _PRIORITY_META = "priority-meta.json"
 _REPORT_MD = "REPORT.md"
 _MAX_ROWS_PER_BUCKET = 50
+_PLAIN_ID = re.compile(r"[A-Za-z0-9-]+")
 
 # Canonical ATT&CK technique names — mirrors the IDs present in vendor/attack-stix.json.
 # Keep this in lockstep with the vendored mappings: refresh runbook
@@ -86,6 +89,17 @@ def _bucket_rows(rows: list[PriorityRow]) -> dict[str, list[PriorityRow]]:
     return buckets
 
 
+def _id_cell(row_id: str) -> str:
+    """Return the id for a table cell, without any effect as Markdown.
+
+    The feed sets no format for ids. One that is not just letters, digits
+    and hyphens becomes a code span, where links, HTML and @names do nothing.
+    """
+    if _PLAIN_ID.fullmatch(row_id):
+        return row_id
+    return f"`{visible(row_id, also='`|' + chr(92))}`"
+
+
 def _render_bucket_section(title: str, rows: list[PriorityRow]) -> str:
     total = len(rows)
     body = [f"## {title} ({total})", ""]
@@ -99,7 +113,8 @@ def _render_bucket_section(title: str, rows: list[PriorityRow]) -> str:
         techniques = ", ".join(row.attack_techniques) or "—"
         cvss = "—" if row.cvss is None else f"{row.cvss:.1f}"
         body.append(
-            f"| {row.priority_score} | {row.id} | {cvss} | {row.source.value} | {techniques} |"
+            f"| {row.priority_score} | {_id_cell(row.id)} | {cvss}"
+            f" | {row.source.value} | {techniques} |"
         )
     if total > _MAX_ROWS_PER_BUCKET:
         body.append("")

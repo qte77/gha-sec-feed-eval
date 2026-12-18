@@ -9,7 +9,7 @@ fails loudly when:
 * `GSFE_OFFLINE=1` is set in the environment.
 
 Scheme and host are checked again for every redirect, before the target
-is requested.
+is requested. A response over `_MAX_RESPONSE_BYTES` is an error.
 
 The opener is dependency-injected so tests can stub the I/O without
 opening a socket. The live `@pytest.mark.network` boundary test lives
@@ -26,7 +26,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-    from http.client import HTTPMessage
+    from http.client import HTTPMessage, HTTPResponse
 
 # Brief-mandated allowlist. Adding a 6th host requires a documented
 # brief deviation.
@@ -44,6 +44,7 @@ _OFFLINE_ENV_VAR = "GSFE_OFFLINE"
 _OFFLINE_TRUTHY = frozenset({"1", "true", "yes"})
 _HTTPS_SCHEME = "https"
 _DEFAULT_TIMEOUT_SECONDS = 30
+_MAX_RESPONSE_BYTES = 20_000_000
 
 
 class HttpClientError(Exception):
@@ -60,6 +61,10 @@ class SchemeNotAllowedError(HttpClientError):
 
 class HostNotAllowedError(HttpClientError):
     """Raised when the URL does not name exactly a host in `_ALLOWED_HOSTS`."""
+
+
+class ResponseTooLargeError(HttpClientError):
+    """Raised when a response body is larger than `_MAX_RESPONSE_BYTES`."""
 
 
 def _offline_mode_enabled() -> bool:
@@ -110,6 +115,20 @@ class _CheckedRedirectHandler(HTTPRedirectHandler):
 _urlopen = build_opener(_CheckedRedirectHandler).open
 
 
+def _read_body(response: HTTPResponse, url: str) -> bytes:
+    """Return the whole body, or raise if it is too large or cut short."""
+    if response.length is None:  # chunked, or sent until the connection closes
+        body = response.read(_MAX_RESPONSE_BYTES + 1)
+        if len(body) <= _MAX_RESPONSE_BYTES:
+            return body
+    elif response.length <= _MAX_RESPONSE_BYTES:
+        # Without a size: with one, http.client returns a body that breaks
+        # off as if it were complete.
+        return response.read()
+    msg = f"response from {url} is larger than {_MAX_RESPONSE_BYTES} bytes"
+    raise ResponseTooLargeError(msg)
+
+
 def get(
     url: str,
     *,
@@ -132,7 +151,7 @@ def get(
         # Scheme + host are already validated above, so the S310 warning
         # about urlopen accepting file:/// or custom schemes is moot.
         with open_fn(Request(url), timeout=timeout) as response:  # noqa: S310
-            return response.read()
+            return _read_body(response, url)
     except (OSError, HTTPException, ValueError) as exc:
         # urllib's URLError / HTTPError / socket.timeout are all OSError;
         # a truncated or malformed response is an HTTPException; a redirect
