@@ -37,6 +37,7 @@ permissions: {}
 jobs:
   eval:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
     outputs:
@@ -54,9 +55,12 @@ jobs:
         with:
           repository: qte77/gha-sec-feed-eval
           ref: ${{ inputs.eval_ref }}
+          persist-credentials: false
 
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
         with:
+          # The newest uv that the pinned action knows, so it changes only with the pin above
+          version: latest-known
           enable-cache: true
           cache-dependency-glob: "uv.lock"
 
@@ -64,7 +68,7 @@ jobs:
         run: uv python install 3.12
 
       - name: Install runtime dependencies
-        run: uv sync --no-dev
+        run: uv sync --locked --no-default-groups
 
       - name: Run evaluator
         id: run
@@ -78,7 +82,7 @@ jobs:
           if [ -n "$CATEGORIES_FILE" ]; then
             args+=(--categories-file "$CATEGORIES_FILE")
           fi
-          uv run python -m gha_sec_feed_eval "${args[@]}"
+          uv run --no-sync python -m gha_sec_feed_eval "${args[@]}"
 
       - name: Emit cross-reusable outputs
         id: outputs
