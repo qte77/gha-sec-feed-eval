@@ -59,7 +59,7 @@ First release: a reusable workflow and a CLI that rank a security-advisory feed 
   CodeQL, Trivy, OSV-Scanner, gitleaks, actionlint and a link check.
 - Release in three steps: `bump-my-version.yaml`, `tag-release.yaml` and `publish-release.yaml`. Each GitHub
   release carries a source tarball and a Syft SBOM, both with a build provenance attestation.
-- Dependabot opens one grouped pull request per ecosystem each week.
+- Dependabot opens one grouped pull request per ecosystem.
 
 #### Documentation and development
 
