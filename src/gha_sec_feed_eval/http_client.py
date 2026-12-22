@@ -21,7 +21,8 @@ from __future__ import annotations
 import os
 from http.client import HTTPException
 from typing import IO, TYPE_CHECKING
-from urllib.parse import urlparse
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlparse, urlunparse
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 if TYPE_CHECKING:
@@ -76,7 +77,8 @@ def _check_url(url: str) -> None:
     try:
         parsed = urlparse(url)
     except ValueError as exc:
-        msg = f"malformed URL: {exc}"
+        # The error can quote the whole netloc, password included.
+        msg = "malformed URL" if "@" in url else f"malformed URL: {exc}"
         raise HostNotAllowedError(msg) from exc
     if parsed.scheme != _HTTPS_SCHEME:
         msg = f"non-https scheme not allowed: {parsed.scheme or '(empty)'!r}"
@@ -86,13 +88,53 @@ def _check_url(url: str) -> None:
     # it, and for `api.github.com:.example.com:443` the two differ.
     authority = parsed.netloc.lower()
     if authority.removesuffix(":443") not in _ALLOWED_HOSTS:
-        # Only the part after `@`, so that a password is not printed.
-        host = authority.rpartition("@")[2]
-        msg = (
-            f"host {host!r} is not in the allowlist, "
-            "or the URL names a user or a port other than 443"
-        )
+        # With an `@` anywhere, what urlparse calls the host can be part of a
+        # password (a `/` in it ends the host early), so it is not printed.
+        if "@" in url:
+            msg = "the URL names a user, or a host that is not in the allowlist"
+        else:
+            msg = (
+                f"host {authority!r} is not in the allowlist, "
+                "or the URL names a port other than 443"
+            )
         raise HostNotAllowedError(msg)
+
+
+_MALFORMED = "(malformed URL)"
+
+
+def display_url(url: str) -> str:
+    """Return `url` with only scheme, host and path, safe to log or store.
+
+    A token in the user part or the query (or params, fragment) is left out.
+    A URL whose user part urlparse does not recognise is not shown at all.
+    """
+    try:
+        parsed = urlparse(url)
+        _ = parsed.port  # text after a `:` that is not a port can be a password
+    except ValueError:
+        return _MALFORMED
+    host = parsed.netloc.rpartition("@")[2]
+    shown = urlunparse((parsed.scheme, host, parsed.path, "", "", ""))
+    # An `@` left over is a user part urlparse did not see, unless the URL
+    # names an allowlisted host and the `@` is in the path.
+    if "@" in shown and parsed.netloc.lower().removesuffix(":443") not in _ALLOWED_HOSTS:
+        return _MALFORMED
+    return shown
+
+
+def _reason(exc: BaseException, url: str) -> str:
+    """The text of `exc`, unless the URL has a part it might quote."""
+    if display_url(url) == url:
+        return str(exc)
+    # The status code is safe; the message can quote a redirect target.
+    if isinstance(exc, HTTPError):
+        return f"HTTP Error {exc.code}"
+    # A connection error wraps a socket error, which does not hold the URL.
+    if isinstance(exc, URLError):
+        return str(exc)
+    # http.client quotes the request target (path and query) in some errors.
+    return type(exc).__name__
 
 
 class _CheckedRedirectHandler(HTTPRedirectHandler):
@@ -125,7 +167,7 @@ def _read_body(response: HTTPResponse, url: str) -> bytes:
         # Without a size: with one, http.client returns a body that breaks
         # off as if it were complete.
         return response.read()
-    msg = f"response from {url} is larger than {_MAX_RESPONSE_BYTES} bytes"
+    msg = f"response from {display_url(url)} is larger than {_MAX_RESPONSE_BYTES} bytes"
     raise ResponseTooLargeError(msg)
 
 
@@ -156,5 +198,5 @@ def get(
         # urllib's URLError / HTTPError / socket.timeout are all OSError;
         # a truncated or malformed response is an HTTPException; a redirect
         # to a URL that urllib cannot parse is a ValueError.
-        msg = f"fetch failed for {url}: {exc}"
+        msg = f"fetch failed for {display_url(url)}: {_reason(exc, url)}"
         raise HttpClientError(msg) from exc

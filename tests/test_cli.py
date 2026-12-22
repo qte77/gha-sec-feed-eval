@@ -141,6 +141,17 @@ def test_run_writes_priority_meta_and_report(tmp_path):
     assert (tmp_path / "REPORT.md").exists()
 
 
+def test_run_stores_the_feed_address_without_its_query(tmp_path):
+    """A token in `feed_url` must not reach the uploaded artifact (#75)."""
+    settings = _settings(tmp_path).model_copy(
+        update={"feed_url": "https://raw.githubusercontent.com/o/r/main/feed.jsonl?token=SECRET"}
+    )
+    run(settings, http_get=_stub_get_returning_fixture)
+    meta = json.loads((tmp_path / "priority-meta.json").read_text(encoding="utf-8"))
+    assert meta["input_source"] == "https://raw.githubusercontent.com/o/r/main/feed.jsonl"
+    assert "SECRET" not in (tmp_path / "REPORT.md").read_text(encoding="utf-8")
+
+
 def test_run_uses_meta_input_source_from_settings(tmp_path):
     settings = _settings(tmp_path)
     run(settings, http_get=_stub_get_returning_fixture)
@@ -329,6 +340,21 @@ def test_main_prints_errors_as_one_line_without_runner_commands(
     assert err.endswith("\n")
     assert err[:-1].isprintable()
     assert "##[" not in err
+
+
+def test_main_reports_an_unpaired_surrogate_in_the_feed_and_returns_2(
+    monkeypatch, tmp_path, capsys
+):
+    """Such a row used to end in a traceback and exit code 1 (#76)."""
+    row = json.loads(_FIXTURE_BYTES.decode("utf-8").split("\n")[0])
+    row["description"] = "\ud800"
+    feed = json.dumps(row).encode("utf-8")
+    monkeypatch.setattr("gha_sec_feed_eval.cli.http_get", lambda _url: feed)
+    assert main(["--output-dir", str(tmp_path)]) == 2
+    err = capsys.readouterr().err
+    assert err.startswith("error: ")
+    assert "line 1" in err
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_main_help_does_not_crash(capsys):
