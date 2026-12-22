@@ -20,6 +20,7 @@ Phase 2b — module 5.
 from __future__ import annotations
 
 import io
+import urllib.error
 import urllib.request
 from email.message import Message
 from http.client import HTTPResponse
@@ -461,6 +462,42 @@ def test_get_failure_message_leaves_out_a_query_quoted_by_the_exception(monkeypa
         get("https://api.github.com/a b?token=SECRET", opener=_quoting_opener)
     assert "SECRET" not in str(excinfo.value)
     assert "ValueError" in str(excinfo.value)
+
+
+def test_get_failure_message_keeps_the_http_status_for_a_url_with_a_query(monkeypatch):
+    """EPSS URLs always carry `?cve=`; a 429 must still be told from a 404."""
+    monkeypatch.delenv("GSFE_OFFLINE", raising=False)
+
+    def _http_error_opener(request, **_kwargs):
+        raise urllib.error.HTTPError(request.full_url, 429, "Too Many Requests", Message(), None)
+
+    with pytest.raises(HttpClientError) as excinfo:
+        get("https://api.github.com/feed?token=SECRET", opener=_http_error_opener)
+    assert "429" in str(excinfo.value)
+    assert "SECRET" not in str(excinfo.value)
+
+
+def test_get_failure_message_keeps_the_cause_of_a_connection_error(monkeypatch):
+    monkeypatch.delenv("GSFE_OFFLINE", raising=False)
+
+    def _refusing_opener(*_args, **_kwargs):
+        raise urllib.error.URLError(ConnectionRefusedError(111, "Connection refused"))
+
+    with pytest.raises(HttpClientError, match="Connection refused"):
+        get("https://api.github.com/feed?token=SECRET", opener=_refusing_opener)
+
+
+def test_malformed_url_error_does_not_print_a_password(monkeypatch):
+    """urlparse quotes the whole netloc when it holds a fullwidth slash."""
+    monkeypatch.delenv("GSFE_OFFLINE", raising=False)
+    with pytest.raises(HostNotAllowedError) as excinfo:
+        get("https://u:SECRET\uff0f@api.github.com/x", opener=_fake_opener)
+    assert "SECRET" not in str(excinfo.value)
+
+
+def test_display_url_keeps_an_at_sign_in_the_path_of_an_allowed_host():
+    url = "https://api.github.com/pkg@1.0.0/feed.jsonl"
+    assert display_url(url) == url
 
 
 def test_get_failure_message_keeps_the_reason_when_nothing_is_hidden(monkeypatch):

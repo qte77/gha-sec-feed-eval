@@ -21,6 +21,7 @@ from __future__ import annotations
 import os
 from http.client import HTTPException
 from typing import IO, TYPE_CHECKING
+from urllib.error import URLError
 from urllib.parse import urlparse, urlunparse
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
@@ -76,7 +77,8 @@ def _check_url(url: str) -> None:
     try:
         parsed = urlparse(url)
     except ValueError as exc:
-        msg = f"malformed URL: {exc}"
+        # The error can quote the whole netloc, password included.
+        msg = "malformed URL" if "@" in url else f"malformed URL: {exc}"
         raise HostNotAllowedError(msg) from exc
     if parsed.scheme != _HTTPS_SCHEME:
         msg = f"non-https scheme not allowed: {parsed.scheme or '(empty)'!r}"
@@ -114,12 +116,17 @@ def display_url(url: str) -> str:
         return _MALFORMED
     host = parsed.netloc.rpartition("@")[2]
     shown = urlunparse((parsed.scheme, host, parsed.path, "", "", ""))
-    return _MALFORMED if "@" in shown else shown
+    # An `@` left over is a user part urlparse did not see, unless the URL
+    # names an allowlisted host and the `@` is in the path.
+    if "@" in shown and parsed.netloc.lower().removesuffix(":443") not in _ALLOWED_HOSTS:
+        return _MALFORMED
+    return shown
 
 
 def _reason(exc: BaseException, url: str) -> str:
     """The text of `exc`, unless the URL has a part it might quote."""
-    if display_url(url) == url:
+    # An HTTP status or a socket error does not contain the request URL.
+    if isinstance(exc, URLError) or display_url(url) == url:
         return str(exc)
     # http.client quotes the request target (path and query) in some errors.
     return type(exc).__name__
