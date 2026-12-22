@@ -18,7 +18,7 @@ from gha_sec_feed_eval.enrich.attack import AttackMapping, load_attack_mapping
 from gha_sec_feed_eval.enrich.d3fend import D3fendMapping, load_d3fend_mapping
 from gha_sec_feed_eval.enrich.epss import EpssFetchError, resolve_epss
 from gha_sec_feed_eval.filter import load_categories, matched_categories, matched_keywords
-from gha_sec_feed_eval.http_client import HttpClientError
+from gha_sec_feed_eval.http_client import HttpClientError, display_url
 from gha_sec_feed_eval.http_client import get as http_get
 from gha_sec_feed_eval.loader import LoaderError, parse_feed
 from gha_sec_feed_eval.models import FeedRow, PriorityRow
@@ -79,7 +79,7 @@ def run(
         input_source = str(input_file)
     else:
         feed_bytes = http_get(settings.feed_url)
-        input_source = settings.feed_url
+        input_source = display_url(settings.feed_url)
     try:
         feed_text = feed_bytes.decode("utf-8")
     except UnicodeDecodeError as exc:

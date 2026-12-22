@@ -20,6 +20,7 @@ Phase 2b — module 5.
 from __future__ import annotations
 
 import io
+import urllib.error
 import urllib.request
 from email.message import Message
 from http.client import HTTPResponse
@@ -34,6 +35,7 @@ from gha_sec_feed_eval.http_client import (
     OfflineModeError,
     ResponseTooLargeError,
     SchemeNotAllowedError,
+    display_url,
     get,
 )
 
@@ -381,3 +383,151 @@ def test_get_wraps_truncated_body_in_http_client_error(headers, body, monkeypatc
     monkeypatch.delenv("GSFE_OFFLINE", raising=False)
     with pytest.raises(HttpClientError):
         get("https://api.github.com/foo", opener=_opener_for(headers, body))
+
+
+# MARK: addresses in messages and outputs
+
+
+@pytest.mark.parametrize(
+    ("url", "shown"),
+    [
+        (
+            "https://raw.githubusercontent.com/o/r/main/feed.jsonl?token=SECRET",
+            "https://raw.githubusercontent.com/o/r/main/feed.jsonl",
+        ),
+        ("https://user:SECRET@api.github.com/x", "https://api.github.com/x"),
+        ("https://api.github.com/x;SECRET?a=SECRET#SECRET", "https://api.github.com/x"),
+        ("https://api.github.com/x", "https://api.github.com/x"),
+    ],
+    ids=["query", "userinfo", "params-query-fragment", "plain"],
+)
+def test_display_url_keeps_scheme_host_and_path_only(url: str, shown: str):
+    """Tokens travel in the user part or the query; neither may be shown."""
+    assert display_url(url) == shown
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://[SECRET/x",
+        "https://u:pa/SECRET@api.github.com/x",
+        "https:/u:SECRET@api.github.com/x",
+        "u:SECRET@api.github.com/x",
+    ],
+    ids=["bad-ipv6", "slash-in-password", "one-slash", "no-scheme"],
+)
+def test_display_url_does_not_echo_a_malformed_url(url: str):
+    """A user part that urlparse does not recognise as one still stays hidden."""
+    assert "SECRET" not in display_url(url)
+
+
+@pytest.mark.parametrize(
+    "url",
+    ["https://[::1]/x", "https://api.github.com:443/x"],
+    ids=["ipv6", "port"],
+)
+def test_display_url_keeps_a_valid_host_and_port(url: str):
+    assert display_url(url) == url
+
+
+def test_host_check_does_not_print_part_of_a_password(monkeypatch):
+    """With a `/` in the password, urlparse ends the host there."""
+    monkeypatch.delenv("GSFE_OFFLINE", raising=False)
+    with pytest.raises(HostNotAllowedError) as excinfo:
+        get("https://u:pa/SECRET@api.github.com/x", opener=_fake_opener)
+    assert "u:pa" not in str(excinfo.value)
+    assert "'u" not in str(excinfo.value)
+
+
+def test_get_failure_message_leaves_out_the_query(monkeypatch):
+    monkeypatch.delenv("GSFE_OFFLINE", raising=False)
+
+    def _failing_opener(*_args, **_kwargs):
+        raise OSError("connection refused")
+
+    with pytest.raises(HttpClientError) as excinfo:
+        get("https://api.github.com/feed?token=SECRET", opener=_failing_opener)
+    assert "SECRET" not in str(excinfo.value)
+    assert "https://api.github.com/feed" in str(excinfo.value)
+
+
+def test_get_failure_message_leaves_out_a_query_quoted_by_the_exception(monkeypatch):
+    """http.client quotes the request target when it refuses it."""
+    monkeypatch.delenv("GSFE_OFFLINE", raising=False)
+
+    def _quoting_opener(request, **_kwargs):
+        raise ValueError(f"URL can't contain control characters. {request.selector!r}")
+
+    with pytest.raises(HttpClientError) as excinfo:
+        get("https://api.github.com/a b?token=SECRET", opener=_quoting_opener)
+    assert "SECRET" not in str(excinfo.value)
+    assert "ValueError" in str(excinfo.value)
+
+
+def test_get_failure_message_keeps_the_http_status_for_a_url_with_a_query(monkeypatch):
+    """EPSS URLs always carry `?cve=`; a 429 must still be told from a 404."""
+    monkeypatch.delenv("GSFE_OFFLINE", raising=False)
+
+    def _http_error_opener(request, **_kwargs):
+        raise urllib.error.HTTPError(request.full_url, 429, "Too Many Requests", Message(), None)
+
+    with pytest.raises(HttpClientError) as excinfo:
+        get("https://api.github.com/feed?token=SECRET", opener=_http_error_opener)
+    assert "429" in str(excinfo.value)
+    assert "SECRET" not in str(excinfo.value)
+
+
+def test_get_failure_message_hides_a_redirect_target_quoted_in_an_http_error(monkeypatch):
+    """urllib quotes a redirect to an unknown scheme before our handler sees it."""
+    monkeypatch.delenv("GSFE_OFFLINE", raising=False)
+
+    def _odd_redirect_opener(request, **_kwargs):
+        msg = "Found - Redirection to url 'foo:/a?token=SECRET' is not allowed"
+        raise urllib.error.HTTPError(request.full_url, 302, msg, Message(), None)
+
+    with pytest.raises(HttpClientError) as excinfo:
+        get("https://api.github.com/feed?token=SECRET", opener=_odd_redirect_opener)
+    assert "302" in str(excinfo.value)
+    assert "SECRET" not in str(excinfo.value)
+
+
+def test_get_failure_message_keeps_the_cause_of_a_connection_error(monkeypatch):
+    monkeypatch.delenv("GSFE_OFFLINE", raising=False)
+
+    def _refusing_opener(*_args, **_kwargs):
+        raise urllib.error.URLError(ConnectionRefusedError(111, "Connection refused"))
+
+    with pytest.raises(HttpClientError, match="Connection refused"):
+        get("https://api.github.com/feed?token=SECRET", opener=_refusing_opener)
+
+
+def test_malformed_url_error_does_not_print_a_password(monkeypatch):
+    """urlparse quotes the whole netloc when it holds a fullwidth slash."""
+    monkeypatch.delenv("GSFE_OFFLINE", raising=False)
+    with pytest.raises(HostNotAllowedError) as excinfo:
+        get("https://u:SECRET\uff0f@api.github.com/x", opener=_fake_opener)
+    assert "SECRET" not in str(excinfo.value)
+
+
+def test_display_url_keeps_an_at_sign_in_the_path_of_an_allowed_host():
+    url = "https://api.github.com/pkg@1.0.0/feed.jsonl"
+    assert display_url(url) == url
+
+
+def test_get_failure_message_keeps_the_reason_when_nothing_is_hidden(monkeypatch):
+    monkeypatch.delenv("GSFE_OFFLINE", raising=False)
+
+    def _failing_opener(*_args, **_kwargs):
+        raise OSError("connection refused")
+
+    with pytest.raises(HttpClientError, match="connection refused"):
+        get("https://api.github.com/feed", opener=_failing_opener)
+
+
+def test_get_size_error_leaves_out_the_query(monkeypatch):
+    monkeypatch.delenv("GSFE_OFFLINE", raising=False)
+    monkeypatch.setattr("gha_sec_feed_eval.http_client._MAX_RESPONSE_BYTES", 1)
+    opener = _opener_for(b"Content-Length: 2\r\n", b"ab")
+    with pytest.raises(ResponseTooLargeError) as excinfo:
+        get("https://api.github.com/feed?token=SECRET", opener=opener)
+    assert "SECRET" not in str(excinfo.value)

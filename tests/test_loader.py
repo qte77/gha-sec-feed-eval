@@ -190,6 +190,31 @@ def test_parse_feed_raises_loader_error_on_pydantic_validation_failure():
     assert "line 2" in str(excinfo.value)
 
 
+@pytest.mark.parametrize(
+    "row",
+    [
+        {**_VALID_ROW, "id": "CVE-2026-\ud800"},
+        {**_VALID_ROW, "description": "a \udfff b"},
+        {**_VALID_ROW, "refs": ["https://example.org/\ud83d"]},
+    ],
+    ids=["id", "description", "nested-in-refs"],
+)
+def test_parse_feed_rejects_an_unpaired_surrogate(row: dict):
+    """`\\ud800` alone is valid JSON but not text; later steps fail on it
+    with a traceback (#76). The loader stops at the line instead."""
+    with pytest.raises(LoaderError, match="line 2") as excinfo:
+        parse_feed(_jsonl(_VALID_ROW, row))
+    assert not isinstance(excinfo.value, SchemaVersionError)
+
+
+def test_parse_feed_accepts_a_paired_surrogate_escape():
+    """An escaped pair is one character outside the BMP and stays valid."""
+    rows = parse_feed(
+        _jsonl(_VALID_ROW).replace('"CVE-2026-12345"', '"CVE-2026-12345 \\ud83d\\ude00"')
+    )
+    assert rows[0].id == "CVE-2026-12345 \U0001f600"
+
+
 def test_parse_feed_does_not_swallow_first_error():
     """When multiple lines are invalid, the FIRST error is raised — not
     the last — so the operator fixes the upstream cause, not a
