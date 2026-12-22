@@ -16,9 +16,15 @@ ifndef VERBOSE
   PYRIGHT_QUIET := > /dev/null
 endif
 
-# Override at the CLI to install a pinned lychee build, e.g.:
-#   make setup_lychee LYCHEE_URL=https://github.com/lycheeverse/lychee/releases/download/lychee-v0.18.0/lychee-x86_64-unknown-linux-gnu.tar.gz
-LYCHEE_URL ?= https://github.com/lycheeverse/lychee/releases/latest/download/lychee-x86_64-unknown-linux-gnu.tar.gz
+# Pinned downloads, checked against the sha256 that GitHub lists for the release
+# asset. To move to another version, override both values, e.g.:
+#   make setup_lychee LYCHEE_VERSION=0.24.2 LYCHEE_SHA256=<sha256 of the .tar.gz>
+# The uv installer pins its uv version and checks the binary's sha256 itself.
+UV_VERSION ?= 0.14.0
+UV_INSTALLER_SHA256 ?= 1cf969be5fcc047c827961e3d01261692caa370a456a3c422cdb1e8baed247f3
+LYCHEE_VERSION ?= 0.24.2
+LYCHEE_SHA256 ?= 1f4e0ef7f6554a6ed33dd7ac144fb2e1bbed98598e7af973042fc5cd43951c9a
+LYCHEE_URL := https://github.com/lycheeverse/lychee/releases/download/lychee-v$(LYCHEE_VERSION)/lychee-x86_64-unknown-linux-gnu.tar.gz
 LYCHEE_BIN ?= $(HOME)/.local/bin/lychee
 
 
@@ -34,21 +40,28 @@ setup_uv:  ## Install uv (if missing)
 	else
 		installer=$$(mktemp)
 		trap 'rm -f "$$installer"' EXIT
-		curl --proto '=https' --tlsv1.2 -LsSf https://astral.sh/uv/install.sh -o "$$installer"
+		trap 'exit 130' INT TERM  # dash skips the EXIT trap on a signal
+		curl --proto '=https' --tlsv1.2 -LsSf \
+			https://github.com/astral-sh/uv/releases/download/$(UV_VERSION)/uv-installer.sh -o "$$installer"
+		echo "$(UV_INSTALLER_SHA256)  $$installer" | sha256sum -c --quiet
 		sh "$$installer"
 		echo "NOTE: restart your shell or run 'source $$HOME/.local/bin/env'"
 	fi
 
 setup_dev: setup_uv  ## uv sync (default groups: dev + test)
-	uv sync
+	# A fresh install puts uv in ~/.local/bin, which may not be on PATH yet
+	PATH="$$HOME/.local/bin:$$PATH" uv sync
 
-setup_lychee:  ## Install lychee link checker (override LYCHEE_URL / LYCHEE_BIN to customize)
+setup_lychee:  ## Install lychee link checker (override LYCHEE_VERSION + LYCHEE_SHA256, LYCHEE_BIN)
 	set -e
 	tmp=$$(mktemp -d)
-	curl -sSfL $(LYCHEE_URL) | tar xz -C "$$tmp"
+	trap 'rm -rf "$$tmp"' EXIT
+	trap 'exit 130' INT TERM  # dash skips the EXIT trap on a signal
+	curl --proto '=https' --tlsv1.2 -sSfL $(LYCHEE_URL) -o "$$tmp/lychee.tar.gz"
+	echo "$(LYCHEE_SHA256)  $$tmp/lychee.tar.gz" | sha256sum -c --quiet
+	tar xzf "$$tmp/lychee.tar.gz" -C "$$tmp"
 	mkdir -p $(dir $(LYCHEE_BIN))
 	install -m 755 "$$tmp"/lychee-*/lychee $(LYCHEE_BIN)
-	rm -rf "$$tmp"
 	version="$$($(LYCHEE_BIN) --version)"
 	echo "lychee version: $$version"
 
