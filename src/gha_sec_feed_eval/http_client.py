@@ -86,26 +86,43 @@ def _check_url(url: str) -> None:
     # it, and for `api.github.com:.example.com:443` the two differ.
     authority = parsed.netloc.lower()
     if authority.removesuffix(":443") not in _ALLOWED_HOSTS:
-        # Only the part after `@`, so that a password is not printed.
-        host = authority.rpartition("@")[2]
-        msg = (
-            f"host {host!r} is not in the allowlist, "
-            "or the URL names a user or a port other than 443"
-        )
+        # With an `@` anywhere, what urlparse calls the host can be part of a
+        # password (a `/` in it ends the host early), so it is not printed.
+        if "@" in url:
+            msg = "the URL names a user, or a host that is not in the allowlist"
+        else:
+            msg = (
+                f"host {authority!r} is not in the allowlist, "
+                "or the URL names a port other than 443"
+            )
         raise HostNotAllowedError(msg)
+
+
+_MALFORMED = "(malformed URL)"
 
 
 def display_url(url: str) -> str:
     """Return `url` with only scheme, host and path, safe to log or store.
 
     A token in the user part or the query (or params, fragment) is left out.
+    A URL whose user part urlparse does not recognise is not shown at all.
     """
     try:
         parsed = urlparse(url)
+        _ = parsed.port  # text after a `:` that is not a port can be a password
     except ValueError:
-        return "(malformed URL)"
+        return _MALFORMED
     host = parsed.netloc.rpartition("@")[2]
-    return urlunparse((parsed.scheme, host, parsed.path, "", "", ""))
+    shown = urlunparse((parsed.scheme, host, parsed.path, "", "", ""))
+    return _MALFORMED if "@" in shown else shown
+
+
+def _reason(exc: BaseException, url: str) -> str:
+    """The text of `exc`, unless the URL has a part it might quote."""
+    if display_url(url) == url:
+        return str(exc)
+    # http.client quotes the request target (path and query) in some errors.
+    return type(exc).__name__
 
 
 class _CheckedRedirectHandler(HTTPRedirectHandler):
@@ -169,5 +186,5 @@ def get(
         # urllib's URLError / HTTPError / socket.timeout are all OSError;
         # a truncated or malformed response is an HTTPException; a redirect
         # to a URL that urllib cannot parse is a ValueError.
-        msg = f"fetch failed for {display_url(url)}: {exc}"
+        msg = f"fetch failed for {display_url(url)}: {_reason(exc, url)}"
         raise HttpClientError(msg) from exc

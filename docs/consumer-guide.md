@@ -105,9 +105,11 @@ port (443) and without a user name. Any other `feed_url` is rejected. Every
 redirect gets the same check before it is followed, so a `feed_url` that
 redirects to a host outside the list fails too.
 
-Error messages, `priority-meta.json` (`input_source`) and `REPORT.md` show the
-`feed_url` without its query string, so a token passed there does not end up in
-the log or the artifact. A token in the path would still show; don't put one there.
+The evaluator's error messages, `priority-meta.json` (`input_source`) and
+`REPORT.md` show the `feed_url` without its query string or user part, so a token
+there does not reach the artifact. The runner itself still prints the input in
+full in the workflow log (under the job's inputs and the step's environment), so
+don't pass a secret in `feed_url`. A token in the path would show everywhere.
 
 ## Limits
 
