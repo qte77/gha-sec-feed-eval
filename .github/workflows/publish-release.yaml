@@ -50,6 +50,8 @@ jobs:
       - name: Resolve tag + extract notes
         id: resolve
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          LC_ALL: C  # [0-9] matches only ASCII digits
           TAG_INPUT: ${{ inputs.tag }}
         run: |
           set -euo pipefail
@@ -61,8 +63,23 @@ jobs:
           if [ -z "$TAG" ]; then
             echo "no v* tag found"; exit 1
           fi
+          # Only a plain release tag: `git rev-parse` also resolves names such as
+          # `v1.2.3-1-g<commit>` or `v1.2.3~1`, which are not tags.
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "tag $TAG is not of the form vMAJOR.MINOR.PATCH"; exit 1
+          fi
           if ! git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
             echo "tag $TAG does not exist locally"; exit 1
+          fi
+          if ! git merge-base --is-ancestor "refs/tags/$TAG^{commit}" refs/remotes/origin/main; then
+            echo "tag $TAG points to a commit that is not on main"; exit 1
+          fi
+          # Before the attestations, so that a second run for the same tag makes none.
+          # Any failure other than "not found" (network, a refused host) also stops.
+          if view_err=$(gh release view "$TAG" 2>&1 >/dev/null); then
+            echo "release $TAG already exists; aborting"; exit 1
+          elif [ "$view_err" != "release not found" ]; then
+            echo "could not check for an existing release: $view_err"; exit 1
           fi
           # Notes, tarball and SBOM all describe the tag, not the branch this run started on
           git checkout --quiet --detach "refs/tags/$TAG"
@@ -115,10 +132,9 @@ jobs:
           NOTES: ${{ steps.resolve.outputs.notes }}
         run: |
           set -euo pipefail
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "release $TAG already exists; aborting"; exit 1
-          fi
+          # --verify-tag: fail rather than create a missing tag from the default branch
           gh release create "$TAG" \
+            --verify-tag \
             --title "$TAG" \
             --notes "$NOTES" \
             "$RUNNER_TEMP/gha-sec-feed-eval-${TAG#v}.tar.gz" \
