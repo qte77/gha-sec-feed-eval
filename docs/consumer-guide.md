@@ -105,6 +105,10 @@ port (443) and without a user name. Any other `feed_url` is rejected. Every
 redirect gets the same check before it is followed, so a `feed_url` that
 redirects to a host outside the list fails too.
 
+Error messages, `priority-meta.json` (`input_source`) and `REPORT.md` show the
+`feed_url` without its query string, so a token passed there does not end up in
+the log or the artifact. A token in the path would still show; don't put one there.
+
 ## Limits
 
 - A response over 20 MB stops the run with an error and exit code 2.

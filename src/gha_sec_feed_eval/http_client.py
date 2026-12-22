@@ -21,7 +21,7 @@ from __future__ import annotations
 import os
 from http.client import HTTPException
 from typing import IO, TYPE_CHECKING
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urlunparse
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 if TYPE_CHECKING:
@@ -95,6 +95,19 @@ def _check_url(url: str) -> None:
         raise HostNotAllowedError(msg)
 
 
+def display_url(url: str) -> str:
+    """Return `url` with only scheme, host and path, safe to log or store.
+
+    A token in the user part or the query (or params, fragment) is left out.
+    """
+    try:
+        parsed = urlparse(url)
+    except ValueError:
+        return "(malformed URL)"
+    host = parsed.netloc.rpartition("@")[2]
+    return urlunparse((parsed.scheme, host, parsed.path, "", "", ""))
+
+
 class _CheckedRedirectHandler(HTTPRedirectHandler):
     """Follow a redirect only if its target passes `_check_url`."""
 
@@ -125,7 +138,7 @@ def _read_body(response: HTTPResponse, url: str) -> bytes:
         # Without a size: with one, http.client returns a body that breaks
         # off as if it were complete.
         return response.read()
-    msg = f"response from {url} is larger than {_MAX_RESPONSE_BYTES} bytes"
+    msg = f"response from {display_url(url)} is larger than {_MAX_RESPONSE_BYTES} bytes"
     raise ResponseTooLargeError(msg)
 
 
@@ -156,5 +169,5 @@ def get(
         # urllib's URLError / HTTPError / socket.timeout are all OSError;
         # a truncated or malformed response is an HTTPException; a redirect
         # to a URL that urllib cannot parse is a ValueError.
-        msg = f"fetch failed for {url}: {exc}"
+        msg = f"fetch failed for {display_url(url)}: {exc}"
         raise HttpClientError(msg) from exc

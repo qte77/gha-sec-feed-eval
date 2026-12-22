@@ -34,6 +34,7 @@ from gha_sec_feed_eval.http_client import (
     OfflineModeError,
     ResponseTooLargeError,
     SchemeNotAllowedError,
+    display_url,
     get,
 )
 
@@ -381,3 +382,49 @@ def test_get_wraps_truncated_body_in_http_client_error(headers, body, monkeypatc
     monkeypatch.delenv("GSFE_OFFLINE", raising=False)
     with pytest.raises(HttpClientError):
         get("https://api.github.com/foo", opener=_opener_for(headers, body))
+
+
+# MARK: addresses in messages and outputs
+
+
+@pytest.mark.parametrize(
+    ("url", "shown"),
+    [
+        (
+            "https://raw.githubusercontent.com/o/r/main/feed.jsonl?token=SECRET",
+            "https://raw.githubusercontent.com/o/r/main/feed.jsonl",
+        ),
+        ("https://user:SECRET@api.github.com/x", "https://api.github.com/x"),
+        ("https://api.github.com/x;SECRET?a=SECRET#SECRET", "https://api.github.com/x"),
+        ("https://api.github.com/x", "https://api.github.com/x"),
+    ],
+    ids=["query", "userinfo", "params-query-fragment", "plain"],
+)
+def test_display_url_keeps_scheme_host_and_path_only(url: str, shown: str):
+    """Tokens travel in the user part or the query; neither may be shown."""
+    assert display_url(url) == shown
+
+
+def test_display_url_does_not_echo_a_malformed_url():
+    assert "SECRET" not in display_url("https://[SECRET/x")
+
+
+def test_get_failure_message_leaves_out_the_query(monkeypatch):
+    monkeypatch.delenv("GSFE_OFFLINE", raising=False)
+
+    def _failing_opener(*_args, **_kwargs):
+        raise OSError("connection refused")
+
+    with pytest.raises(HttpClientError) as excinfo:
+        get("https://api.github.com/feed?token=SECRET", opener=_failing_opener)
+    assert "SECRET" not in str(excinfo.value)
+    assert "https://api.github.com/feed" in str(excinfo.value)
+
+
+def test_get_size_error_leaves_out_the_query(monkeypatch):
+    monkeypatch.delenv("GSFE_OFFLINE", raising=False)
+    monkeypatch.setattr("gha_sec_feed_eval.http_client._MAX_RESPONSE_BYTES", 1)
+    opener = _opener_for(b"Content-Length: 2\r\n", b"ab")
+    with pytest.raises(ResponseTooLargeError) as excinfo:
+        get("https://api.github.com/feed?token=SECRET", opener=opener)
+    assert "SECRET" not in str(excinfo.value)

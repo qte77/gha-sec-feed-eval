@@ -141,6 +141,17 @@ def test_run_writes_priority_meta_and_report(tmp_path):
     assert (tmp_path / "REPORT.md").exists()
 
 
+def test_run_stores_the_feed_address_without_its_query(tmp_path):
+    """A token in `feed_url` must not reach the uploaded artifact (#75)."""
+    settings = _settings(tmp_path).model_copy(
+        update={"feed_url": "https://raw.githubusercontent.com/o/r/main/feed.jsonl?token=SECRET"}
+    )
+    run(settings, http_get=_stub_get_returning_fixture)
+    meta = json.loads((tmp_path / "priority-meta.json").read_text(encoding="utf-8"))
+    assert meta["input_source"] == "https://raw.githubusercontent.com/o/r/main/feed.jsonl"
+    assert "SECRET" not in (tmp_path / "REPORT.md").read_text(encoding="utf-8")
+
+
 def test_run_uses_meta_input_source_from_settings(tmp_path):
     settings = _settings(tmp_path)
     run(settings, http_get=_stub_get_returning_fixture)
