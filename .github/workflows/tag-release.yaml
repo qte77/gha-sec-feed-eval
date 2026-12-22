@@ -63,8 +63,14 @@ jobs:
           COMMIT_SHA: ${{ steps.detect.outputs.commit_sha }}
         run: |
           set -euo pipefail
-          if gh api "repos/$REPO/git/refs/tags/v$NEW" >/dev/null 2>&1; then
+          # git/ref/ (singular) matches the exact name; git/refs/ also returns
+          # longer names, so v0.1.10 would block v0.1.1. Any failure other than
+          # a 404 stops the run instead of reading as "no tag".
+          if ref_err=$(gh api "repos/$REPO/git/ref/tags/v$NEW" 2>&1 >/dev/null); then
             echo "tag v$NEW already exists; aborting"
+            exit 1
+          elif [[ "$ref_err" != *"(HTTP 404)"* ]]; then
+            echo "could not check for an existing tag: $ref_err"
             exit 1
           fi
           # Create the annotated tag object, then the ref that points to it.
