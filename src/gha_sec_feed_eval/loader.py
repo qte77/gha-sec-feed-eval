@@ -38,6 +38,14 @@ def _parse_line(line: str, line_no: int) -> FeedRow:
         msg = f"line {line_no}: not a JSON object"
         raise LoaderError(msg)
 
+    # JSON allows an unpaired surrogate escape such as `\ud800`; it is not
+    # text, and writing it out later fails with a traceback.
+    try:
+        json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    except UnicodeEncodeError as exc:
+        msg = f"line {line_no}: unpaired surrogate escape, not valid Unicode text"
+        raise LoaderError(msg) from exc
+
     observed_version = payload.get("schema_version")
     if observed_version not in SUPPORTED_C1_SCHEMA_VERSIONS:
         msg = (
