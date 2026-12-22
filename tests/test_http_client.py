@@ -477,6 +477,20 @@ def test_get_failure_message_keeps_the_http_status_for_a_url_with_a_query(monkey
     assert "SECRET" not in str(excinfo.value)
 
 
+def test_get_failure_message_hides_a_redirect_target_quoted_in_an_http_error(monkeypatch):
+    """urllib quotes a redirect to an unknown scheme before our handler sees it."""
+    monkeypatch.delenv("GSFE_OFFLINE", raising=False)
+
+    def _odd_redirect_opener(request, **_kwargs):
+        msg = "Found - Redirection to url 'foo:/a?token=SECRET' is not allowed"
+        raise urllib.error.HTTPError(request.full_url, 302, msg, Message(), None)
+
+    with pytest.raises(HttpClientError) as excinfo:
+        get("https://api.github.com/feed?token=SECRET", opener=_odd_redirect_opener)
+    assert "302" in str(excinfo.value)
+    assert "SECRET" not in str(excinfo.value)
+
+
 def test_get_failure_message_keeps_the_cause_of_a_connection_error(monkeypatch):
     monkeypatch.delenv("GSFE_OFFLINE", raising=False)
 

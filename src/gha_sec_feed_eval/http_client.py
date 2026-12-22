@@ -21,7 +21,7 @@ from __future__ import annotations
 import os
 from http.client import HTTPException
 from typing import IO, TYPE_CHECKING
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse, urlunparse
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
@@ -125,8 +125,13 @@ def display_url(url: str) -> str:
 
 def _reason(exc: BaseException, url: str) -> str:
     """The text of `exc`, unless the URL has a part it might quote."""
-    # An HTTP status or a socket error does not contain the request URL.
-    if isinstance(exc, URLError) or display_url(url) == url:
+    if display_url(url) == url:
+        return str(exc)
+    # The status code is safe; the message can quote a redirect target.
+    if isinstance(exc, HTTPError):
+        return f"HTTP Error {exc.code}"
+    # A connection error wraps a socket error, which does not hold the URL.
+    if isinstance(exc, URLError):
         return str(exc)
     # http.client quotes the request target (path and query) in some errors.
     return type(exc).__name__
