@@ -30,7 +30,7 @@ test = [
 [build-system]
 # Exact, because uv.lock does not cover build requirements. It must be at
 # least 3 days old, see `exclude-newer` below.
-requires = ["hatchling==1.32.4"]
+requires = ["hatchling==1.33.0"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]

@@ -28,8 +28,20 @@ jobs:
       - name: Harden Runner
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab  # v2.24.0
         with:
-          # audit: never run yet; switch to block with the hosts logged by the first release
-          egress-policy: audit
+          # Hosts from the agent log of the v0.1.0 run (51189133585): Syft download (sbom-action),
+          # Sigstore and OIDC (attest-build-provenance), release upload (gh). A refused host before
+          # `gh release create` leaves the tag without a release. After fixing the list, dispatch
+          # this workflow again for the tag (the re-run button reuses the old list).
+          egress-policy: block
+          allowed-endpoints: >
+            api.github.com:443
+            fulcio.sigstore.dev:443
+            github.com:443
+            raw.githubusercontent.com:443
+            rekor.sigstore.dev:443
+            release-assets.githubusercontent.com:443
+            token.actions.githubusercontent.com:443
+            uploads.github.com:443
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
