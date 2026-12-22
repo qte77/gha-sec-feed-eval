@@ -39,7 +39,8 @@ packages = ["src/gha_sec_feed_eval"]
 [tool.uv]
 default-groups = ["dev", "test"]
 # Packages younger than 3 days wait. For an urgent fix, exempt the package
-# (uv 0.9.25 or later): exclude-newer-package = { NAME = false }
+# (uv 0.9.25 or later): exclude-newer-package = { NAME = false }, then run
+# `uv lock`. Remove the exemption once that version is 3 days old.
 exclude-newer = "3 days"
 
 [tool.ruff]
