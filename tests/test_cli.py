@@ -342,6 +342,21 @@ def test_main_prints_errors_as_one_line_without_runner_commands(
     assert "##[" not in err
 
 
+def test_main_reports_an_unpaired_surrogate_in_the_feed_and_returns_2(
+    monkeypatch, tmp_path, capsys
+):
+    """Such a row used to end in a traceback and exit code 1 (#76)."""
+    row = json.loads(_FIXTURE_BYTES.decode("utf-8").split("\n")[0])
+    row["description"] = "\ud800"
+    feed = json.dumps(row).encode("utf-8")
+    monkeypatch.setattr("gha_sec_feed_eval.cli.http_get", lambda _url: feed)
+    assert main(["--output-dir", str(tmp_path)]) == 2
+    err = capsys.readouterr().err
+    assert err.startswith("error: ")
+    assert "line 1" in err
+    assert list(tmp_path.iterdir()) == []
+
+
 def test_main_help_does_not_crash(capsys):
     """`--help` exits with SystemExit(0) and prints usage to stdout."""
     with pytest.raises(SystemExit) as excinfo:
