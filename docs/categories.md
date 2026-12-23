@@ -109,14 +109,8 @@ python -m gha_sec_feed_eval \
   --output-dir ./data
 ```
 
-Or in a reusable workflow caller:
-
-```yaml
-uses: qte77/gha-sec-feed-eval/.github/workflows/eval.yaml@v0.2.0
-with:
-  categories_file: categories/consumer.yaml
-  eval_ref: v0.2.0
-```
-
-See [`docs/consumer-guide.md`](consumer-guide.md) for the full
+The reusable workflow can't take a file from your repo: its job holds
+only the evaluator's checkout. See
+[Categories override](consumer-guide.md#categories-override) for the
+options, and [`docs/consumer-guide.md`](consumer-guide.md) for the full
 integration recipe.
