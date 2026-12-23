@@ -25,6 +25,10 @@ if TYPE_CHECKING:
 _EPSS_API_URL = "https://api.first.org/data/v1/epss"
 _OFFLINE_ENV_VAR = "GSFE_OFFLINE"
 _OFFLINE_TRUTHY = frozenset({"1", "true", "yes"})
+# Total time for EPSS lookups in one run (#76). Each request may take 30 s per
+# read, so a wide category file and a slow API would otherwise run until the
+# job stops.
+EPSS_LOOKUP_BUDGET_S = 300
 
 
 class EpssFetchError(Exception):
@@ -81,7 +85,7 @@ def resolve_epss(
     if _offline_mode_enabled():
         return None
     if deadline is not None and time.monotonic() >= deadline:
-        msg = "EPSS lookups took longer than their time budget; stopping"
+        msg = f"EPSS lookups took more than {EPSS_LOOKUP_BUDGET_S // 60} minutes in total; stopping"
         raise EpssFetchError(msg)
     body = http_get(_build_url(row.id))
     return _parse_score(body)

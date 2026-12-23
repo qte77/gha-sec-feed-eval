@@ -154,6 +154,11 @@ def test_resolve_epss_needs_no_time_budget_when_the_row_has_a_score():
     assert resolve_epss(_row(epss=0.5), http_get=_unused_get, deadline=0.0) == 0.5
 
 
+def test_resolve_epss_needs_no_time_budget_in_offline_mode(monkeypatch):
+    monkeypatch.setenv("GSFE_OFFLINE", "1")
+    assert resolve_epss(_row(epss=None), http_get=_unused_get, deadline=0.0) is None
+
+
 def _unused_get(_url: str) -> bytes:
     raise AssertionError("no request expected")
 

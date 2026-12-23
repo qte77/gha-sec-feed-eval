@@ -17,7 +17,11 @@ from typing import TYPE_CHECKING
 from gha_sec_feed_eval.config import AppSettings
 from gha_sec_feed_eval.enrich.attack import AttackMapping, load_attack_mapping
 from gha_sec_feed_eval.enrich.d3fend import D3fendMapping, load_d3fend_mapping
-from gha_sec_feed_eval.enrich.epss import EpssFetchError, resolve_epss
+from gha_sec_feed_eval.enrich.epss import (
+    EPSS_LOOKUP_BUDGET_S,
+    EpssFetchError,
+    resolve_epss,
+)
 from gha_sec_feed_eval.filter import load_categories, matched_categories, matched_keywords
 from gha_sec_feed_eval.http_client import HttpClientError, display_url
 from gha_sec_feed_eval.http_client import get as http_get
@@ -26,10 +30,6 @@ from gha_sec_feed_eval.models import FeedRow, PriorityRow
 from gha_sec_feed_eval.scoring import priority_category, priority_score
 from gha_sec_feed_eval.text import visible
 from gha_sec_feed_eval.writer import write_outputs
-
-# Total time for EPSS lookups (#76): each request may take up to 30 s, so a
-# wide category file and a slow API would otherwise run until the job stops.
-_EPSS_LOOKUP_BUDGET_S = 300
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -97,7 +97,7 @@ def run(
     d3fend = load_d3fend_mapping(settings.d3fend_data_path)
 
     now = datetime.now(UTC)
-    epss_deadline = time.monotonic() + _EPSS_LOOKUP_BUDGET_S
+    epss_deadline = time.monotonic() + EPSS_LOOKUP_BUDGET_S
     output: list[PriorityRow] = []
     for row in rows:
         matches = matched_categories(row, categories)

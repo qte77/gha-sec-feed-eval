@@ -116,8 +116,10 @@ don't pass a secret in `feed_url`. A token in the path would show everywhere.
 - A response over 20 MB stops the run with an error and exit code 2.
 - A feed row whose `id` is longer than 200 characters stops the run with an
   error and exit code 2.
-- EPSS lookups for rows without a score may take 5 minutes in total. After
-  that the run stops with an error and exit code 2, and writes no output.
+- EPSS lookups for rows without a score have a budget of 5 minutes in total:
+  no new lookup starts after that, and the run stops with an error and exit
+  code 2, writing no output. A lookup already running can take longer, since
+  its 30 s timeout applies to each read, not to the whole request.
 - The eval job stops after 10 minutes.
 
 ## Compatibility
