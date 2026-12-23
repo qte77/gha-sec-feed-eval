@@ -22,6 +22,7 @@ from pydantic import ValidationError
 
 from gha_sec_feed_eval.filter import (
     CategoriesConfig,
+    CategoriesError,
     load_categories,
     matched_categories,
     matched_keywords,
@@ -76,21 +77,39 @@ def test_load_categories_returns_pydantic_model(tmp_path):
     cfg = load_categories(yaml_path)
     assert isinstance(cfg, CategoriesConfig)
     assert cfg.stack_keywords == {"python": ["pip"]}
-    assert cfg.priority_thresholds is None
 
 
-def test_load_categories_still_accepts_deprecated_priority_thresholds(tmp_path):
-    """`priority_thresholds` is deprecated and ignored, but a file that still
-    has it loads (#66); the CLI warns about it."""
+def test_load_categories_refuses_priority_thresholds_without_its_value(tmp_path):
+    """The field was deprecated in 0.2.0 and is removed (#90): a file that
+    still sets it is refused, naming the key but not its value."""
     yaml_path = tmp_path / "categories.yaml"
     yaml_path.write_text(
         "stack_keywords:\n"
         "  python:\n    - pip\n"
-        "priority_thresholds: {act_now: 8.0, this_week: 5.0}\n"
+        "priority_thresholds: {act_now: 8.5, this_week: 5.5}\n"
         'match_strategy: "keyword-in-refs-or-affected-products"\n'
     )
-    cfg = load_categories(yaml_path)
-    assert cfg.priority_thresholds == {"act_now": 8.0, "this_week": 5.0}
+    with pytest.raises(CategoriesError, match="priority_thresholds") as info:
+        load_categories(yaml_path)
+    assert "8.5" not in str(info.value)
+
+
+@pytest.mark.parametrize(
+    ("content", "reason"),
+    [
+        (b"stack_keywords: [unclosed\n", "not valid YAML at line"),
+        (b"- python\n- pip\n", "model_type"),
+        (b"", "model_type"),
+        (b"stack_keywords:\n  python: [pip]\n", "match_strategy"),
+        (b"\xff\xfe not text\n", "not valid UTF-8"),
+    ],
+    ids=["bad-yaml", "a-list", "empty", "missing-field", "not-utf8"],
+)
+def test_load_categories_refuses_an_unusable_file(tmp_path, content, reason):
+    yaml_path = tmp_path / "categories.yaml"
+    yaml_path.write_bytes(content)
+    with pytest.raises(CategoriesError, match=reason):
+        load_categories(yaml_path)
 
 
 def test_load_categories_loads_shipped_defaults():

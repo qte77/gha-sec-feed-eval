@@ -22,7 +22,12 @@ from gha_sec_feed_eval.enrich.epss import (
     EpssFetchError,
     resolve_epss,
 )
-from gha_sec_feed_eval.filter import load_categories, matched_categories, matched_keywords
+from gha_sec_feed_eval.filter import (
+    CategoriesError,
+    load_categories,
+    matched_categories,
+    matched_keywords,
+)
 from gha_sec_feed_eval.http_client import HttpClientError, display_url
 from gha_sec_feed_eval.http_client import get as http_get
 from gha_sec_feed_eval.loader import LoaderError, parse_feed
@@ -93,8 +98,6 @@ def run(
     rows = parse_feed(feed_text)
 
     categories = load_categories(settings.categories_file)
-    if "priority_thresholds" in categories.model_fields_set:
-        _print_warning(_PRIORITY_THRESHOLDS_DEPRECATED)
     attack = load_attack_mapping(settings.attack_data_path)
     d3fend = load_d3fend_mapping(settings.d3fend_data_path)
 
@@ -182,21 +185,6 @@ def _print_error(message: str) -> None:
     print(f"error: {line}", file=sys.stderr)
 
 
-_PRIORITY_THRESHOLDS_DEPRECATED = (
-    "the categories file sets priority_thresholds, which is deprecated and ignored; "
-    "remove it, a later release will reject it"
-)
-
-
-def _print_warning(message: str) -> None:
-    """Print a constant warning as a plain line and as a runner annotation.
-
-    Only for fixed text: unlike `_print_error`, nothing is escaped.
-    """
-    print(f"warning: {message}", file=sys.stderr)
-    print(f"::warning::{message}", file=sys.stderr)
-
-
 def main(argv: list[str] | None = None) -> int:
     """Entry point for argparse — returns a Unix exit code."""
     args = _build_argparser().parse_args(argv)
@@ -208,6 +196,9 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     except (HttpClientError, EpssFetchError) as exc:
         _print_error(f"download failed: {exc}")
+        return 2
+    except CategoriesError as exc:
+        _print_error(f"categories file is not usable: {exc}")
         return 2
     except FileNotFoundError as exc:
         _print_error(f"input file not found: {exc}")

@@ -57,14 +57,14 @@ def _parse_line(line: str, line_no: int) -> FeedRow:
     try:
         return FeedRow.model_validate(payload)
     except ValidationError as exc:
-        msg = f"line {line_no}: FeedRow validation failed: {_describe(exc)}"
+        msg = f"line {line_no}: FeedRow validation failed: {describe_validation_error(exc)}"
         raise LoaderError(msg) from exc
 
 
-def _describe(exc: ValidationError) -> str:
+def describe_validation_error(exc: ValidationError) -> str:
     """Name the first failing fields and error types.
 
-    Keys are cut short and values left out, since both come from the feed.
+    Keys are cut short and values left out, since both come from outside.
     """
     errors = exc.errors(include_input=False, include_url=False)
     parts = [
