@@ -49,6 +49,8 @@ A row dated in the future gets the same recency points as a row published
 today. Before C2 2.1.0 it got more than 2.0, so a future-dated row could
 reach Act-Now on recency alone.
 
+Rows with `source` `ghsa-malware` get no score and no bucket: they are listed apart (see [Malware advisories](contracts.md#malware-advisories)).
+
 Categories from total:
 
 - **Act-Now** (≥ 8.0)

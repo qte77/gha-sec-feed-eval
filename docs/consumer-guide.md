@@ -49,12 +49,18 @@ the other in the same commit.
 
 | Output | Meaning |
 |---|---|
-| `relevant_count` | Number of C2 rows (lines in `priority.jsonl`) |
+| `relevant_count` | Number of C2 rows (lines in `priority.jsonl`); malware advisories are not counted |
 | `priority_artifact` | Artifact ID of the uploaded `priority-output` artifact |
 
 The `priority-output` artifact contains `priority.jsonl` (C2 rows),
 `priority-meta.json` (run metadata) and `REPORT.md` (Act-Now /
 This-Week / Monitor view). Schemas: [`docs/contracts.md`](contracts.md).
+
+Malware advisories (`source` `ghsa-malware`, C2 2.2.0 and later) are not
+scored and not in `priority.jsonl`. Their number is the length of the
+`malware` list in `priority-meta.json`; REPORT.md shows them in their own
+section. The feed does not emit them yet. See
+[Malware advisories](contracts.md#malware-advisories).
 
 ## Consuming the artifact downstream
 
