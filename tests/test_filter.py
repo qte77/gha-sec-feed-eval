@@ -22,6 +22,7 @@ from pydantic import ValidationError
 
 from gha_sec_feed_eval.filter import (
     CategoriesConfig,
+    CategoriesError,
     load_categories,
     matched_categories,
     matched_keywords,
@@ -76,21 +77,61 @@ def test_load_categories_returns_pydantic_model(tmp_path):
     cfg = load_categories(yaml_path)
     assert isinstance(cfg, CategoriesConfig)
     assert cfg.stack_keywords == {"python": ["pip"]}
-    assert cfg.priority_thresholds is None
 
 
-def test_load_categories_still_accepts_deprecated_priority_thresholds(tmp_path):
-    """`priority_thresholds` is deprecated and ignored, but a file that still
-    has it loads (#66); the CLI warns about it."""
+def test_load_categories_refuses_priority_thresholds_without_its_value(tmp_path):
+    """The field was deprecated in 0.2.0 and is removed (#90): a file that
+    still sets it is refused, naming the key but not its value."""
     yaml_path = tmp_path / "categories.yaml"
     yaml_path.write_text(
         "stack_keywords:\n"
         "  python:\n    - pip\n"
-        "priority_thresholds: {act_now: 8.0, this_week: 5.0}\n"
+        "priority_thresholds: {act_now: 8.5, this_week: 5.5}\n"
         'match_strategy: "keyword-in-refs-or-affected-products"\n'
     )
-    cfg = load_categories(yaml_path)
-    assert cfg.priority_thresholds == {"act_now": 8.0, "this_week": 5.0}
+    with pytest.raises(CategoriesError, match="priority_thresholds") as info:
+        load_categories(yaml_path)
+    assert "8.5" not in str(info.value)
+
+
+@pytest.mark.parametrize(
+    ("content", "message"),
+    [
+        (b"a: 1\nb: c: d\n", "not valid YAML at line 2, column 5"),
+        (b"- python\n- pip\n", "top level (model_type)"),
+        (b"", "top level (model_type)"),
+        (b"stack_keywords:\n  python: [pip]\n", "match_strategy (missing)"),
+        (b"\xff\xfe not text\n", "not valid UTF-8"),
+        (b"stack_keywords: {}\nwhen: 2026-13-45\n", "not valid YAML"),
+        (b"stack_keywords: !!int secret-abc\n", "not valid YAML"),
+        (b"stack_keywords: !!bool secret-abc\n", "not valid YAML"),
+        (b"stack_keywords: " + b"[" * 5000 + b"]" * 5000 + b"\n", "not valid YAML"),
+    ],
+    ids=[
+        "bad-yaml",
+        "a-list",
+        "empty",
+        "missing-field",
+        "not-utf8",
+        "bad-date",
+        "bad-int-tag",
+        "bad-bool-tag",
+        "too-deep",
+    ],
+)
+def test_load_categories_refuses_an_unusable_file(tmp_path, content, message):
+    """Every unusable file gives the same error type, with a message that names
+    the cause and the YAML position but never a value from the file."""
+    yaml_path = tmp_path / "categories.yaml"
+    yaml_path.write_bytes(content)
+    with pytest.raises(CategoriesError) as info:
+        load_categories(yaml_path)
+    assert str(info.value) == message
+
+
+def test_load_categories_refuses_a_path_it_cannot_read(tmp_path):
+    with pytest.raises(CategoriesError, match=r"^cannot be read \("):
+        load_categories(tmp_path)
 
 
 def test_load_categories_loads_shipped_defaults():

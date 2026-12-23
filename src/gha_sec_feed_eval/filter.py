@@ -24,7 +24,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+from gha_sec_feed_eval.loader import describe_validation_error
 
 if TYPE_CHECKING:
     from gha_sec_feed_eval.models import FeedRow
@@ -39,16 +41,45 @@ class CategoriesConfig(BaseModel):
 
     stack_keywords: Annotated[dict[str, list[str]], Field(min_length=1)]
     vendor_keywords: dict[str, list[str]] = {}
-    priority_thresholds: dict[str, float] | None = None  # deprecated, ignored (#66)
     match_strategy: Literal["keyword-in-refs-or-affected-products"]
 
 
+class CategoriesError(ValueError):
+    """The categories file is not text, not YAML, or not a valid config."""
+
+
 def load_categories(path: str | Path) -> CategoriesConfig:
-    """Read a YAML file and parse into `CategoriesConfig`."""
-    p = Path(path)
-    text = p.read_text(encoding="utf-8")
-    data = yaml.safe_load(text)
-    return CategoriesConfig.model_validate(data)
+    """Read a YAML file and parse into `CategoriesConfig`.
+
+    Raises `CategoriesError` naming the cause but no value from the file; a
+    missing file still raises `FileNotFoundError`.
+    """
+    try:
+        text = Path(path).read_text(encoding="utf-8")
+    except FileNotFoundError:
+        raise
+    except UnicodeDecodeError as exc:
+        msg = "not valid UTF-8"
+        raise CategoriesError(msg) from exc
+    except OSError as exc:
+        msg = f"cannot be read ({exc.strerror})"
+        raise CategoriesError(msg) from exc
+    try:
+        data = yaml.safe_load(text)
+    except yaml.YAMLError as exc:
+        mark = getattr(exc, "problem_mark", None)
+        where = f" at line {mark.line + 1}, column {mark.column + 1}" if mark else ""
+        msg = f"not valid YAML{where}"
+        raise CategoriesError(msg) from exc
+    except Exception as exc:
+        # PyYAML's constructors raise plain errors for values such as a bad date,
+        # a bad !!int or too deep nesting; their text can quote the value.
+        msg = "not valid YAML"
+        raise CategoriesError(msg) from exc
+    try:
+        return CategoriesConfig.model_validate(data)
+    except ValidationError as exc:
+        raise CategoriesError(describe_validation_error(exc)) from exc
 
 
 def _keyword_matches(keyword: str, haystack: str) -> bool:

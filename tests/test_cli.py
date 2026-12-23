@@ -248,28 +248,36 @@ def test_main_returns_0_on_success(monkeypatch, tmp_path):
     assert (tmp_path / "priority.jsonl").exists()
 
 
-@pytest.mark.parametrize("value", ["{act_now: 8.0, this_week: 5.0}", "null"])
-def test_main_warns_when_categories_set_deprecated_priority_thresholds(
-    value, monkeypatch, tmp_path, capsys
+@pytest.mark.parametrize(
+    ("extra", "reason"),
+    [
+        ("priority_thresholds: {act_now: 8.0, this_week: 5.0}\n", "priority_thresholds"),
+        ("priority_thresholds: null\n", "priority_thresholds"),
+        ("match_strategy: [unclosed\n", "not valid YAML"),
+        ("when: !!int secret-abc\n", "not valid YAML"),
+    ],
+    ids=["thresholds", "thresholds-null", "bad-yaml", "bad-int-tag"],
+)
+def test_main_refuses_a_bad_categories_file_with_one_line_and_exit_2(
+    extra, reason, monkeypatch, tmp_path, capsys
 ):
-    """The field is deprecated and ignored (#66): the run still succeeds and
-    prints a plain warning plus a runner annotation, an explicit null too."""
+    """A categories file that cannot be used stops the run before any output
+    with one error line and exit code 2, not a traceback (#90)."""
     cats = tmp_path / "categories.yaml"
     default = Path("categories/default.yaml").read_text(encoding="utf-8")
-    cats.write_text(f"{default}\npriority_thresholds: {value}\n", encoding="utf-8")
+    cats.write_text(f"{default}\n{extra}", encoding="utf-8")
     monkeypatch.setattr("gha_sec_feed_eval.cli.http_get", _stub_get_returning_fixture)
     monkeypatch.setenv("GSFE_OFFLINE", "1")
     out = tmp_path / "out"
-    assert main(["--output-dir", str(out), "--categories-file", str(cats)]) == 0
-    assert (out / "priority.jsonl").exists()
+    assert main(["--output-dir", str(out), "--categories-file", str(cats)]) == 2
+    assert not out.exists() or not any(out.iterdir())
     lines = capsys.readouterr().err.splitlines()
-    assert len(lines) == 2
-    assert lines[0].startswith("warning: ")
-    assert lines[1].startswith("::warning::")
-    assert all("priority_thresholds" in line and str(cats) not in line for line in lines)
+    assert len(lines) == 1
+    assert lines[0].startswith("error: categories file is not usable: ")
+    assert reason in lines[0]
 
 
-def test_main_does_not_warn_with_the_shipped_categories(monkeypatch, tmp_path, capsys):
+def test_main_prints_nothing_to_stderr_with_the_shipped_categories(monkeypatch, tmp_path, capsys):
     monkeypatch.setattr("gha_sec_feed_eval.cli.http_get", _stub_get_returning_fixture)
     monkeypatch.setenv("GSFE_OFFLINE", "1")
     assert main(["--output-dir", str(tmp_path)]) == 0
