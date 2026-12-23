@@ -1,7 +1,9 @@
 ---
-# actionlint 1.7.12 (newest release) does not know the job.workflow_* contexts that GitHub documents
+# Upstream actionlint 1.7.12 (its newest release), when run locally, does not know the job.workflow_*
+# contexts that GitHub documents
 # (https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#job-context).
-# Drop this when actionlint knows them.
+# CI's reviewdog action bundles a different actionlint build that already knows them, so this file
+# matters only for local upstream runs. Drop it when upstream knows them.
 paths:
   .github/workflows/eval.yaml:
     ignore:

@@ -37,4 +37,5 @@ jobs:
       feed_url: ${{ inputs.feed_url }}
       categories_file: ${{ inputs.categories_file }}
       output_dir: "./data"
-      eval_ref: ${{ github.ref_name }}
+      # The commit this run was dispatched at, so a re-run after the branch moved still matches.
+      eval_ref: ${{ github.sha }}

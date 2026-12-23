@@ -54,6 +54,12 @@ because GitHub documents `job.workflow_sha` as a commit SHA
 Where the context is empty (GitHub Enterprise Server does not provide
 it), the run logs a warning and goes on unchecked.
 
+If you pin a branch instead of a tag or SHA, use "Re-run all jobs"
+after the branch moved: "Re-run failed jobs" keeps the first attempt's
+workflow commit while `eval_ref` resolves to the new one, so the check
+fails
+([re-run behavior](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations#behavior-of-reusable-workflows-when-re-running-jobs)).
+
 ## Outputs
 
 | Output | Meaning |
