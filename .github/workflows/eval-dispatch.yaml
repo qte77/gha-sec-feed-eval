@@ -37,4 +37,4 @@ jobs:
       feed_url: ${{ inputs.feed_url }}
       categories_file: ${{ inputs.categories_file }}
       output_dir: "./data"
-      eval_ref: main  # NEGATIVE TEST (#75), reverted before review
+      eval_ref: ${{ github.ref_name }}
