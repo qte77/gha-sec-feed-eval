@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 from typing import TYPE_CHECKING
 from urllib.parse import quote
 
@@ -24,6 +25,10 @@ if TYPE_CHECKING:
 _EPSS_API_URL = "https://api.first.org/data/v1/epss"
 _OFFLINE_ENV_VAR = "GSFE_OFFLINE"
 _OFFLINE_TRUTHY = frozenset({"1", "true", "yes"})
+# Total time for EPSS lookups in one run (#76). Each request may take 30 s per
+# read, so a wide category file and a slow API would otherwise run until the
+# job stops.
+EPSS_LOOKUP_BUDGET_S = 300
 
 
 class EpssFetchError(Exception):
@@ -68,11 +73,19 @@ def resolve_epss(
     row: FeedRow,
     *,
     http_get: Callable[[str], bytes],
+    deadline: float | None = None,
 ) -> float | None:
-    """Return the EPSS score to use for `row` (preserves None for missing)."""
+    """Return the EPSS score to use for `row` (preserves None for missing).
+
+    `deadline` is a `time.monotonic()` value; once it has passed, a row that
+    needs a request raises `EpssFetchError` instead of starting one.
+    """
     if row.epss is not None:
         return row.epss
     if _offline_mode_enabled():
         return None
+    if deadline is not None and time.monotonic() >= deadline:
+        msg = f"EPSS lookups took more than {EPSS_LOOKUP_BUDGET_S // 60} minutes in total; stopping"
+        raise EpssFetchError(msg)
     body = http_get(_build_url(row.id))
     return _parse_score(body)

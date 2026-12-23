@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -16,7 +17,11 @@ from typing import TYPE_CHECKING
 from gha_sec_feed_eval.config import AppSettings
 from gha_sec_feed_eval.enrich.attack import AttackMapping, load_attack_mapping
 from gha_sec_feed_eval.enrich.d3fend import D3fendMapping, load_d3fend_mapping
-from gha_sec_feed_eval.enrich.epss import EpssFetchError, resolve_epss
+from gha_sec_feed_eval.enrich.epss import (
+    EPSS_LOOKUP_BUDGET_S,
+    EpssFetchError,
+    resolve_epss,
+)
 from gha_sec_feed_eval.filter import load_categories, matched_categories, matched_keywords
 from gha_sec_feed_eval.http_client import HttpClientError, display_url
 from gha_sec_feed_eval.http_client import get as http_get
@@ -92,13 +97,14 @@ def run(
     d3fend = load_d3fend_mapping(settings.d3fend_data_path)
 
     now = datetime.now(UTC)
+    epss_deadline = time.monotonic() + EPSS_LOOKUP_BUDGET_S
     output: list[PriorityRow] = []
     for row in rows:
         matches = matched_categories(row, categories)
         if not matches:
             continue
         keywords = matched_keywords(row, categories)
-        epss = resolve_epss(row, http_get=http_get)
+        epss = resolve_epss(row, http_get=http_get, deadline=epss_deadline)
         output.append(
             _enrich_row(
                 row,

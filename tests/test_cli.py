@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
 from urllib.parse import urlparse
 
 import pytest
@@ -309,6 +310,56 @@ def test_main_reports_bad_download_and_returns_2(fetcher, reason, monkeypatch, t
     err = capsys.readouterr().err
     assert err.startswith("error: ")
     assert reason in err
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_main_stops_when_epss_lookups_share_more_than_five_minutes(monkeypatch, tmp_path, capsys):
+    """The 5-minute EPSS budget is shared by all rows (#76): with each lookup
+    taking 150 s, the third one is refused, the run ends with one clear line
+    and exit code 2, and nothing is written."""
+    clock = [1000.0]
+    fake_time = SimpleNamespace(monotonic=lambda: clock[0])
+    monkeypatch.setattr("gha_sec_feed_eval.cli.time", fake_time)
+    monkeypatch.setattr("gha_sec_feed_eval.enrich.epss.time", fake_time)
+    base = {
+        **json.loads(_FIXTURE_BYTES.splitlines()[0]),
+        "epss": None,
+        "refs": ["https://github.com/pydantic/pydantic"],
+    }
+    feed = "\n".join(json.dumps({**base, "id": f"CVE-2026-1000{n}"}) for n in range(3)).encode(
+        "utf-8"
+    )
+    epss_requests: list[str] = []
+
+    def _get(url: str) -> bytes:
+        if urlparse(url).hostname != "api.first.org":
+            return feed
+        epss_requests.append(url)
+        clock[0] += 150
+        return b'{"status": "OK", "data": []}'
+
+    monkeypatch.setattr("gha_sec_feed_eval.cli.http_get", _get)
+    monkeypatch.delenv("GSFE_OFFLINE", raising=False)
+    rc = main(["--output-dir", str(tmp_path)])
+    assert rc == 2
+    assert len(epss_requests) == 2
+    err = capsys.readouterr().err
+    assert err.startswith("error: ")
+    assert "EPSS lookups took more than 5 minutes" in err
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_main_names_an_over_long_id_and_returns_2(monkeypatch, tmp_path, capsys):
+    row = {**json.loads(_FIXTURE_BYTES.splitlines()[0]), "id": "A" * 201}
+    monkeypatch.setattr(
+        "gha_sec_feed_eval.cli.http_get", lambda _url: json.dumps(row).encode("utf-8")
+    )
+    rc = main(["--output-dir", str(tmp_path)])
+    assert rc == 2
+    err = capsys.readouterr().err
+    assert err.startswith("error: ")
+    assert "id (string_too_long)" in err
+    assert "A" * 201 not in err
     assert list(tmp_path.iterdir()) == []
 
 
