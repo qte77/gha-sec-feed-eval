@@ -26,6 +26,9 @@ _PRIORITY_JSONL = "priority.jsonl"
 _PRIORITY_META = "priority-meta.json"
 _REPORT_MD = "REPORT.md"
 _MAX_ROWS_PER_BUCKET = 50
+# Per malware row in REPORT.md; priority-meta.json keeps every entry whole.
+_MAX_VENDORS_SHOWN = 5
+_MAX_VENDOR_LENGTH = 64
 _PLAIN_ID = re.compile(r"[A-Za-z0-9-]+")
 # GitHub's advisory id format: three groups of four from this alphabet.
 _GHSA_ID = re.compile(r"GHSA(-[23456789cfghjmpqrvwx]{4}){3}")
@@ -144,9 +147,24 @@ def _advisory_cell(row_id: str) -> str:
     return _id_cell(row_id)
 
 
+def _vendor_span(name: str) -> str:
+    """Show one `vendors` entry as a code span, cut to `_MAX_VENDOR_LENGTH`.
+
+    Surrounding whitespace is dropped and the length is counted before
+    escaping. The cut mark sits outside the span, so it does not read as
+    part of the name.
+    """
+    name = name.strip()
+    mark = "…" if len(name) > _MAX_VENDOR_LENGTH else ""
+    return f"`{visible(name[:_MAX_VENDOR_LENGTH], also='`|' + chr(92))}`{mark}"
+
+
 def _vendors_cell(names: list[str]) -> str:
-    """Show each `vendors` entry from the feed as one code span."""
-    spans = [f"`{visible(name, also='`|' + chr(92))}`" for name in names if name.strip()]
+    """Show the first `_MAX_VENDORS_SHOWN` non-blank `vendors` entries and count the rest."""
+    shown = [name for name in names if name.strip()]
+    spans = [_vendor_span(name) for name in shown[:_MAX_VENDORS_SHOWN]]
+    if len(shown) > _MAX_VENDORS_SHOWN:
+        spans.append(f"and {len(shown) - _MAX_VENDORS_SHOWN} more")
     return ", ".join(spans) or "—"
 
 

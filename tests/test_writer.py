@@ -570,6 +570,42 @@ def test_report_md_shows_a_dash_for_a_malware_row_without_vendors(vendors, tmp_p
     )
 
 
+def test_report_md_cuts_a_long_vendors_entry_and_keeps_it_whole_in_meta(tmp_path):
+    """An entry is cut to 64 characters, with the mark outside the code span so
+    it does not read as part of the name; the meta `malware` list keeps it whole."""
+    long_name = "a" * 63 + "|" + "b" * 100
+    meta, report = _write_with_malware([_malware(vendors=[long_name, "short"])], tmp_path)
+    cell = "`" + "a" * 63 + r"\u{7c}" + "`…, `short`"
+    assert any(f"| {cell} | 2026-12-20 |" in line for line in _malware_section(report).splitlines())
+    assert "b" * 10 not in report
+    assert meta["malware"][0]["vendors"] == [long_name, "short"]
+
+
+@pytest.mark.parametrize("name", ["c" * 64, " " * 70 + "c" * 64 + " "], ids=["plain", "padded"])
+def test_report_md_shows_a_vendors_entry_of_exactly_64_characters_whole(name, tmp_path):
+    """Surrounding whitespace does not count toward the cut and is not shown."""
+    _, report = _write_with_malware([_malware(vendors=[name])], tmp_path)
+    cell = "`" + "c" * 64 + "`"
+    assert any(f"| {cell} | 2026-12-20 |" in line for line in _malware_section(report).splitlines())
+
+
+@pytest.mark.parametrize(
+    ("vendors", "cell"),
+    [
+        ([f"v{i}" for i in range(5)], "`v0`, `v1`, `v2`, `v3`, `v4`"),
+        ([f"v{i}" for i in range(8)], "`v0`, `v1`, `v2`, `v3`, `v4`, and 3 more"),
+        (["", "v0", " ", "v1", "v2", "v3", "v4", "v5"], "`v0`, `v1`, `v2`, `v3`, `v4`, and 1 more"),
+    ],
+    ids=["five", "eight", "blanks-not-counted"],
+)
+def test_report_md_shows_at_most_five_vendors_entries(vendors, cell, tmp_path):
+    """A row shows its first five non-blank entries and counts the rest;
+    the meta `malware` list keeps all of them."""
+    meta, report = _write_with_malware([_malware(vendors=vendors)], tmp_path)
+    assert any(f"| {cell} | 2026-12-20 |" in line for line in _malware_section(report).splitlines())
+    assert meta["malware"][0]["vendors"] == vendors
+
+
 def test_report_md_caps_malware_rows_at_50_and_points_to_priority_meta(tmp_path):
     rows = [_malware(f"MAL-2026-{i:04d}") for i in range(60)]
     _, report = _write_with_malware(rows, tmp_path)
