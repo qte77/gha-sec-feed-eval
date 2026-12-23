@@ -50,11 +50,13 @@ match_strategy: "keyword-in-refs-or-affected-products"
   GitHub products in general, such as GitHub Enterprise Server, the GitHub
   MCP Server and the CodeQL CLI, and now and then a project outside GitHub
   whose vendor the feed took from a github.com link. This is kept on
-  purpose; remove `github` from `vendor_keywords` to drop such rows.
+  purpose. Removing `github` from `vendor_keywords` drops this vendor
+  match only: a row that also matches another keyword, a `github-actions`
+  stack keyword included, stays in the output under that category.
 - `priority_thresholds` — deprecated and ignored: the buckets always use
   the fixed cutoffs Act-Now ≥ 8.0 and This-Week ≥ 5.0 (see
   [`docs/scoring.md`](scoring.md)). A file that still sets it loads, and
-  the run prints a warning; the next minor release will reject it. v0.1.0
+  the run prints a warning; a later release will reject it. v0.1.0
   still requires the field, so a file without it fails there.
 - `match_strategy` — currently only `keyword-in-refs-or-affected-products`
   is supported. "Affected products" are the feed's `vendors`.

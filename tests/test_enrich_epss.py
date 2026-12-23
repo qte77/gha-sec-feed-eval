@@ -309,7 +309,7 @@ def test_resolve_epss_refuses_a_score_that_is_not_a_number_from_0_to_1(epss_json
 def test_resolve_epss_refuses_an_integer_too_large_for_a_float(monkeypatch):
     """A huge JSON integer used to escape as OverflowError, a traceback."""
     monkeypatch.delenv("GSFE_OFFLINE", raising=False)
-    with pytest.raises(EpssFetchError):
+    with pytest.raises(EpssFetchError, match="CVE-2026-12345"):
         resolve_epss(_row(epss=None), http_get=lambda _u: _raw_epss_body("9" * 400))
 
 

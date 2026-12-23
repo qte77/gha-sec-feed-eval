@@ -179,7 +179,7 @@ def _print_error(message: str) -> None:
 
 _PRIORITY_THRESHOLDS_DEPRECATED = (
     "the categories file sets priority_thresholds, which is deprecated and ignored; "
-    "remove it, the next minor release will reject it"
+    "remove it, a later release will reject it"
 )
 
 

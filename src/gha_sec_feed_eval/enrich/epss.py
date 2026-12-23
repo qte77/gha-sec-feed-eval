@@ -66,7 +66,7 @@ def _parse_score(body: bytes, row_id: str) -> float | None:
         value = data[0]["epss"]
         score = float(value)
     except (LookupError, TypeError, ValueError, OverflowError) as exc:
-        msg = f"EPSS payload has no numeric epss field: {exc!r}"
+        msg = f"EPSS answer for {row_id} has no numeric epss field: {exc!r}"
         raise EpssFetchError(msg) from exc
     # `not 0 <= x <= 1` also catches nan; a JSON boolean is not a score.
     if isinstance(value, bool) or not 0.0 <= score <= 1.0:
