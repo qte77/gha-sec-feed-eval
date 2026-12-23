@@ -13,7 +13,7 @@ category: technical
 | **C1** | Contract 1 - the input feed format we consume from [`qte77/gha-sec-feed`](https://github.com/qte77/gha-sec-feed). Accepted versions and fields: [`docs/contracts.md`](contracts.md). |
 | **C2** | Contract 2 - the enriched + scored output this evaluator emits. Version and fields: [`docs/contracts.md`](contracts.md). |
 | **GSFE_** | Env var prefix consumed by `AppSettings` (e.g. `GSFE_OFFLINE=1`, `GSFE_FEED_URL=...`). Defined in [`docs/architecture.md`](architecture.md). |
-| **REPORT.md** | Human-readable Markdown report rendered by `writer.py`. Sections: Act-Now / This-Week / Monitor / Top ATT&CK / By source / Methodology. |
+| **REPORT.md** | Human-readable Markdown report rendered by `writer.py`. Sections: Act-Now / This-Week / Monitor / Malware advisories / Top ATT&CK / By source / Methodology. |
 
 ## Vulnerability data
 

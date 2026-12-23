@@ -47,7 +47,7 @@ C2_EXAMPLE: dict = {
 }
 
 META_EXAMPLE: dict = {
-    "schema_version": "2.1.0",
+    "schema_version": "2.2.0",
     "input_source": "https://raw.githubusercontent.com/qte77/gha-sec-feed/main/data/feed.jsonl",
     "last_run": "2026-05-31T12:00:00Z",
     "total": 234,
@@ -139,6 +139,7 @@ def test_feedrow_rejects_non_list_refs():
         "threatfox",
         "malwarebazaar",
         "msrc",
+        "ghsa-malware",
     ],
 )
 def test_feedrow_accepts_documented_sources(source: str):

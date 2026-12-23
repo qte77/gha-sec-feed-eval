@@ -10,7 +10,7 @@ category: technical
 
 **Source:** [raw.githubusercontent.com/qte77/gha-sec-feed/main/data/feed.jsonl](https://raw.githubusercontent.com/qte77/gha-sec-feed/main/data/feed.jsonl)
 **Format:** JSONL (one JSON object per line).
-**Accepted versions:** `schema_version` in `{"1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0"}` (see `SUPPORTED_C1_SCHEMA_VERSIONS` in [`src/gha_sec_feed_eval/models.py`](../src/gha_sec_feed_eval/models.py)). All bumps are **additive**: 1.1.0 added `cwes` + `description`; 1.2.0 adds `vendors` + `keywords_matched`, all with safe defaults so older rows remain valid; 1.3.0 and 1.4.0 add no field, only the `source` values `ghsa` and `msrc` (per producer's [`docs/SCHEMA.md` §"Version history"](https://github.com/qte77/gha-sec-feed/blob/main/docs/SCHEMA.md)). Any version outside this set is a stop-and-ask trigger — the loader rejects loudly.
+**Accepted versions:** `schema_version` in `{"1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0", "1.5.0"}` (see `SUPPORTED_C1_SCHEMA_VERSIONS` in [`src/gha_sec_feed_eval/models.py`](../src/gha_sec_feed_eval/models.py)). All bumps are **additive**: 1.1.0 added `cwes` + `description`; 1.2.0 adds `vendors` + `keywords_matched`, all with safe defaults so older rows remain valid; 1.3.0 and 1.4.0 add no field, only the `source` values `ghsa` and `msrc` (per producer's [`docs/SCHEMA.md` §"Version history"](https://github.com/qte77/gha-sec-feed/blob/main/docs/SCHEMA.md)). The eval accepts 1.5.0 ahead of the feed: it is to add only the `source` value `ghsa-malware`, and the feed does not emit it yet (see [qte77/gha-sec-feed#117](https://github.com/qte77/gha-sec-feed/issues/117)). Any version outside this set is a stop-and-ask trigger — the loader rejects loudly.
 
 ```json
 {
@@ -33,7 +33,7 @@ category: technical
 | Field | Type | Since | Notes |
 |---|---|---|---|
 | `id` | string | 1.0.0 | CVE / IOC identifier; a `ghsa` row without a CVE carries its GHSA id. At most 200 characters; the evaluator rejects a longer one. |
-| `source` | enum | 1.0.0 | `nvd`, `cisa-kev`, `epss`, `ghsa`, `osv`, `redhat`, `ubuntu`, `urlhaus`, `threatfox`, `malwarebazaar`, `msrc`. The feed has `ghsa` rows since 1.3.0 and `msrc` rows since 1.4.0. |
+| `source` | enum | 1.0.0 | `nvd`, `cisa-kev`, `epss`, `ghsa`, `osv`, `redhat`, `ubuntu`, `urlhaus`, `threatfox`, `malwarebazaar`, `msrc`, `ghsa-malware`. The feed has `ghsa` rows since 1.3.0 and `msrc` rows since 1.4.0. `ghsa-malware` (1.5.0) marks GitHub's malware advisories: such rows are listed apart, see [Malware advisories](#malware-advisories). |
 | `published` | string | 1.0.0 | ISO-8601 with `Z` suffix |
 | `severity` | enum | 1.0.0 | `critical`, `high`, `medium`, `low`, `unknown` (lowercase) |
 | `cvss` | float \| null | 1.0.0 | CVSS v3 base score. Missing → treat as 0 for scoring. |
@@ -50,8 +50,8 @@ category: technical
 
 ## C2 — Output (emitted to `data/priority.jsonl`)
 
-**Format:** JSONL. One C2 object per row that passed the category filter.
-**Schema:** C2 inherits every C1 field (so per-row `schema_version` is **forwarded** from the input row) and adds the enrichment fields below. The C2 envelope schema — i.e. the priority-meta.json shape, which carries the eval-side version declaration — is at `2.1.0`. 1.1.0 added `accepted_c1_schema_versions` and `matched_keywords`; 1.2.0 changes no field, but KEV-listed rows from sources other than `cisa-kev` score up to 2.0 higher (see [`docs/scoring.md`](scoring.md)); 2.0.0 removes `input_schema_version` from priority-meta.json, which was always `1.0.0` whatever was read; 2.1.0 changes no field, but a row dated in the future gets at most 2.0 for recency, as a row published today (see [`docs/scoring.md`](scoring.md)). The version of each row is its own `schema_version`. The eval's compat range is published per-run in `priority-meta.json.accepted_c1_schema_versions`.
+**Format:** JSONL. One C2 object per row that passed the category filter. `ghsa-malware` rows are never in this file, see [Malware advisories](#malware-advisories).
+**Schema:** C2 inherits every C1 field (so per-row `schema_version` is **forwarded** from the input row) and adds the enrichment fields below. The C2 envelope schema — i.e. the priority-meta.json shape, which carries the eval-side version declaration — is at `2.2.0`. 1.1.0 added `accepted_c1_schema_versions` and `matched_keywords`; 1.2.0 changes no field, but KEV-listed rows from sources other than `cisa-kev` score up to 2.0 higher (see [`docs/scoring.md`](scoring.md)); 2.0.0 removes `input_schema_version` from priority-meta.json, which was always `1.0.0` whatever was read; 2.1.0 changes no field, but a row dated in the future gets at most 2.0 for recency, as a row published today (see [`docs/scoring.md`](scoring.md)); 2.2.0 adds the `malware` list to priority-meta.json and a Malware advisories section to REPORT.md, see [Malware advisories](#malware-advisories). The version of each row is its own `schema_version`. The eval's compat range is published per-run in `priority-meta.json.accepted_c1_schema_versions`.
 
 ```json
 {
@@ -92,24 +92,39 @@ Single JSON object (not JSONL) with run metadata. `accepted_c1_schema_versions` 
 
 ```json
 {
-  "schema_version": "2.1.0",
-  "accepted_c1_schema_versions": ["1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0"],
+  "schema_version": "2.2.0",
+  "accepted_c1_schema_versions": ["1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0", "1.5.0"],
   "input_source": "https://raw.githubusercontent.com/qte77/gha-sec-feed/main/data/feed.jsonl",
   "last_run": "2026-05-31T12:00:00Z",
   "total": 234,
   "by_category": {"act_now": 5, "this_week": 28, "monitor": 201},
   "by_source": {"nvd": 100, "cisa-kev": 5, "ghsa": 50, "osv": 79},
-  "categories_used": "categories/default.yaml"
+  "categories_used": "categories/default.yaml",
+  "malware": []
 }
 ```
+
+`total`, `by_category` and `by_source` count the rows in `priority.jsonl` only. `malware` holds the `ghsa-malware` rows, see [Malware advisories](#malware-advisories).
 
 ## Sibling — `data/REPORT.md`
 
 Human-readable Markdown rendered by `writer.py`. Sections: Act-Now,
 This-Week, Monitor (each capped at 50 rows; link to raw `priority.jsonl`),
+Malware advisories (newest 50; link to `priority-meta.json`),
 Top ATT&CK techniques, By source, Methodology. Frontmatter satisfies
 markdownlint MD041.
 
 The feed sets no format for `id`. An id with characters other than letters,
 digits and hyphens is shown as code, and characters that could break the table
 appear as `\u{<hex>}`. Read ids from `priority.jsonl`, which keeps them unchanged.
+
+## Malware advisories
+
+Since C2 2.2.0 the eval lists rows with `source` `ghsa-malware` (C1 1.5.0) apart from the scored rows. The feed does not emit this source yet, see [qte77/gha-sec-feed#117](https://github.com/qte77/gha-sec-feed/issues/117). Such a row is:
+
+- copied as parsed into the `malware` list of `priority-meta.json` (an optional field the row leaves out appears with its default);
+- not filtered by `categories/*.yaml`, not scored, and given no EPSS lookup;
+- never in `priority.jsonl`, and not counted in `total`, `by_category` or `by_source`;
+- shown in the REPORT.md section Malware advisories, newest first, at most 50 rows, with each non-blank `vendors` entry as code (made visible as for ids above) and the publication date.
+
+The advisory link is built from the id, and only for an id in GitHub's GHSA format (`https://github.com/advisories/<id>`). Links in `refs` are not shown; any other id is plain text, as in the buckets.

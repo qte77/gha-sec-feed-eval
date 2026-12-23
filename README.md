@@ -18,6 +18,7 @@
   CVSS
 - Adds MITRE ATT&CK techniques and D3FEND countermeasures from vendored data
 - Buckets rows into Act-Now / This-Week / Monitor
+- Lists GitHub malware advisories apart, unscored and unfiltered
 - Writes `priority.jsonl` (C2), `priority-meta.json` and a `REPORT.md`
 
 ## How
