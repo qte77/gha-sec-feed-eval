@@ -16,6 +16,89 @@ Types of changes:
 
 <!-- scriv-insert-here -->
 
+## [0.2.0] - 2026-12-23
+
+### Added
+
+- Rows with `source` `ghsa-malware` (C1 1.5.0) are listed apart: as parsed in a new `malware` list
+  in `priority-meta.json` and in a Malware advisories section of `REPORT.md` (newest 50, link built
+  only from a GHSA id). They are not filtered by category, not scored, get no EPSS lookup and are
+  not in `priority.jsonl` or its counts. The feed does not emit this source yet
+  (qte77/gha-sec-feed#117).
+
+### Changed
+
+- uv refuses packages younger than 3 days (`exclude-newer = "3 days"`) instead of everything released after
+  2026-10-23. The fixed date made Dependabot's build-requirement update fail. Needs uv 0.9.17 or later.
+
+- Categories now also match the feed's `vendors` (affected products), as whole
+  words, so `uv` does not match `uvicorn`. Refs keep the substring match.
+- New optional `vendor_keywords` list in the categories file, matched against
+  `vendors` only. The defaults list `python`, `nodejs`, `docker` and `github`
+  there. On the feed history (139 rows of schema 1.4.0) the defaults now keep
+  134 rows instead of 40, including two KEV rows for docker.
+
+- C2 schema 2.2.0 (additive): `priority-meta.json` gains `malware`, and C1 1.5.0 is accepted.
+
+### Deprecated
+
+- `priority_thresholds` in the categories file is optional now and still
+  ignored. A file that sets it prints a warning, also as a workflow
+  annotation; a later release will reject it. The shipped
+  `categories/default.yaml` no longer has it. v0.1.0 still requires the
+  field.
+
+### Fixed
+
+- A feed row with an unpaired surrogate escape (such as `\ud800`) in any field now stops the run
+  with one `error:` line and exit code 2. Before, it passed the loader and the run ended later with a
+  traceback, exit code 1 and no output.
+
+- `make setup` finds uv right after installing it, also when `~/.local/bin` is not yet on `PATH`.
+- `setup_uv` and `setup_lychee` remove their temporary files after a failure or an interrupt.
+
+- `tag-release.yaml` looks up the exact tag name (`git/ref/tags/`), so a
+  longer tag such as `v0.1.10` or `v1.0.0-rc1` no longer stops the release of
+  `v0.1.1` or `v1.0.0`. Any lookup error other than "not found" now stops the
+  run.
+
+- A row dated in the future gets at most 2.0 points for recency, the same as a
+  row published today. Before, the recency term grew without limit for future
+  dates, so a row dated 30 days ahead with CVSS 5, no KEV and EPSS 0 scored
+  10.0 (act_now) instead of 2.0 (monitor). Scores change with no field change,
+  so the C2 schema version is now 2.1.0.
+- An EPSS answer whose score is not a number from 0 to 1 (nan, infinite, out
+  of range, a JSON boolean) or is too large for a float stops the run with one
+  error line naming the row and exit code 2, writing no output. Before, nan,
+  infinite, out-of-range and too-large values ended the run in a traceback
+  with exit code 1, and a boolean was read as an EPSS of 1.0 or 0.0.
+
+### Security
+
+- `tag-release` and `publish-release` refuse network hosts that are not on their list
+  (`egress-policy: block`). The lists come from the agent logs of the v0.1.0 runs.
+  `bump-my-version` stays on `audit` until it has run once.
+
+- The evaluator shows and stores the feed address without its query string or user part: in its
+  error messages, in `priority-meta.json` (`input_source`) and in `REPORT.md`. A token passed in the
+  query no longer reaches the uploaded artifact. The runner still prints the workflow input in the log.
+- A refused address with a user part no longer prints what urlparse took for the host, which could
+  be part of a password.
+
+- `publish-release` accepts only a tag of the form `vMAJOR.MINOR.PATCH` whose commit is on `main`.
+  It checks for an existing release before the attestations, and `gh release create --verify-tag`
+  fails instead of creating a missing tag.
+
+- `make setup_uv` and `make setup_lychee` download pinned releases (uv 0.14.0, lychee 0.24.2) and
+  check each download's sha256 before using it.
+
+- A feed row whose `id` is longer than 200 characters is rejected; the run stops
+  with an error and exit code 2.
+- EPSS lookups have a total time budget of 5 minutes. After it no new lookup
+  starts and the run stops with an error and exit code 2.
+- A feed row that fails validation now names the failing fields and error
+  types in the error line, without their values.
+
 ## [0.1.0] - 2026-12-18
 
 First release: a reusable workflow and a CLI that rank a security-advisory feed against your stack.
