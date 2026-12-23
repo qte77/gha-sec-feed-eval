@@ -43,6 +43,9 @@ C1 feed.jsonl
    │
    ▼ loader.parse() — pydantic strict; accept only SUPPORTED_C1_SCHEMA_VERSIONS
    │
+   ▼ cli.run() — ghsa-malware rows split off here: no filter, score or EPSS;
+   │             they go straight to the writer's malware list
+   │
    ▼ filter.apply() — categories/default.yaml; matched_categories per row
    │
    ▼ scoring.priority_score() — KEV +2 / active-exploit +2 / EPSS×2 / recency / CVSS≥9 +2
@@ -51,8 +54,9 @@ C1 feed.jsonl
    │
    ▼ writer:
        • data/priority.jsonl           (C2 rows, one per line)
-       • data/priority-meta.json       (counts, last_run, schema_version)
-       • data/REPORT.md                (Act-Now / This-Week / Monitor sections)
+       • data/priority-meta.json       (counts, last_run, schema_version, malware)
+       • data/REPORT.md                (Act-Now / This-Week / Monitor /
+                                        Malware advisories sections)
 ```
 
 ## Boundary failure policy

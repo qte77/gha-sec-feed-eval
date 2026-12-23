@@ -1,7 +1,7 @@
 """C2 output writer — priority.jsonl + priority-meta.json + REPORT.md.
 
 `write_outputs(rows, output_dir, *, input_source, categories_used,
-last_run=None)` is the single orchestrator. Phase 2c (#4) polishes
+last_run=None, malware=())` is the single orchestrator. Phase 2c (#4) polishes
 the REPORT.md sections; this module ships the basic structure so
 downstream CI + consumer wiring lands in 2b.
 """

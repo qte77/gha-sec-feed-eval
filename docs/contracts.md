@@ -122,9 +122,9 @@ appear as `\u{<hex>}`. Read ids from `priority.jsonl`, which keeps them unchange
 
 Since C2 2.2.0 the eval lists rows with `source` `ghsa-malware` (C1 1.5.0) apart from the scored rows. The feed does not emit this source yet, see [qte77/gha-sec-feed#117](https://github.com/qte77/gha-sec-feed/issues/117). Such a row is:
 
-- copied unchanged into the `malware` list of `priority-meta.json`;
+- copied as parsed into the `malware` list of `priority-meta.json` (an optional field the row leaves out appears with its default);
 - not filtered by `categories/*.yaml`, not scored, and given no EPSS lookup;
 - never in `priority.jsonl`, and not counted in `total`, `by_category` or `by_source`;
-- shown in the REPORT.md section Malware advisories, newest first, at most 50 rows, with each non-blank `vendors` entry as code, as the feed sent it, and the publication date.
+- shown in the REPORT.md section Malware advisories, newest first, at most 50 rows, with each non-blank `vendors` entry as code (made visible as for ids above) and the publication date.
 
 The advisory link is built from the id, and only for an id in GitHub's GHSA format (`https://github.com/advisories/<id>`). Links in `refs` are not shown; any other id is plain text, as in the buckets.

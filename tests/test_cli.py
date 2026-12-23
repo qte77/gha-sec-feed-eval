@@ -107,10 +107,11 @@ def test_run_drops_rows_with_no_matched_categories(tmp_path):
     assert text == ""
 
 
-def test_run_lists_malware_rows_apart_without_filter_score_or_epss(tmp_path):
+def test_run_lists_malware_rows_apart_without_filter_score_or_epss(monkeypatch, tmp_path):
     """A `ghsa-malware` row goes into the meta `malware` list even when it
     matches no category, gets no score, and needs no EPSS lookup: the only
     download is the feed itself."""
+    monkeypatch.delenv("GSFE_OFFLINE", raising=False)
     settings = _settings(tmp_path).model_copy(update={"offline": False})
     malware_row = {
         "id": "GHSA-2c8c-84w2-j38j",

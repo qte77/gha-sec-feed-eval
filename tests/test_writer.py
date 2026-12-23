@@ -549,6 +549,7 @@ def test_report_md_links_only_a_well_formed_ghsa_id(row_id: str, cell: str, tmp_
         ("a|b", r"`a\u{7c}b`"),
         ("x` <img src=y> `", r"`x\u{60} <img src=y> \u{60}`"),
         ("p\n# Title", r"`p\u{a}# Title`"),
+        ("a\\`b", r"`a\u{5c}\u{60}b`"),
     ],
 )
 def test_report_md_shows_vendors_as_plain_text(vendor: str, cell: str, tmp_path):
