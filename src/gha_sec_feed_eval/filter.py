@@ -48,6 +48,43 @@ class CategoriesError(ValueError):
     """The categories file is not text, not YAML, or not a valid config."""
 
 
+class _RepeatedKeyError(yaml.YAMLError):
+    """A mapping in the categories file names the same key twice."""
+
+    def __init__(self, key: str, mark: yaml.Mark) -> None:
+        super().__init__(key)
+        self.key = key
+        self.mark = mark
+
+
+def _construct_unique_mapping(loader: yaml.SafeLoader, node: yaml.MappingNode) -> dict:
+    """Build a mapping as `SafeLoader` does, but refuse a repeated key.
+
+    PyYAML keeps the last of two equal keys, so a second block would replace
+    the first without a word. Merge keys (`<<`) are left to PyYAML: an explicit
+    key may override a merged one. Keys that are not scalars are left to
+    PyYAML too, which refuses them as unhashable.
+    """
+    seen: set[object] = set()
+    for key_node, _ in node.value:
+        if not isinstance(key_node, yaml.ScalarNode) or key_node.tag == "tag:yaml.org,2002:merge":
+            continue
+        key = loader.construct_object(key_node)
+        if key in seen:
+            raise _RepeatedKeyError(key_node.value[:40], key_node.start_mark)
+        seen.add(key)
+    return loader.construct_mapping(node)
+
+
+class _UniqueKeyLoader(yaml.SafeLoader):
+    """`SafeLoader` that refuses repeated mapping keys."""
+
+
+_UniqueKeyLoader.add_constructor(
+    yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _construct_unique_mapping
+)
+
+
 def load_categories(path: str | Path) -> CategoriesConfig:
     """Read a YAML file and parse into `CategoriesConfig`.
 
@@ -65,7 +102,10 @@ def load_categories(path: str | Path) -> CategoriesConfig:
         msg = f"cannot be read ({exc.strerror})"
         raise CategoriesError(msg) from exc
     try:
-        data = yaml.safe_load(text)
+        data = yaml.load(text, Loader=_UniqueKeyLoader)  # noqa: S506 - SafeLoader subclass
+    except _RepeatedKeyError as exc:
+        msg = f"repeated key {exc.key} at line {exc.mark.line + 1}, column {exc.mark.column + 1}"
+        raise CategoriesError(msg) from exc
     except yaml.YAMLError as exc:
         mark = getattr(exc, "problem_mark", None)
         where = f" at line {mark.line + 1}, column {mark.column + 1}" if mark else ""
