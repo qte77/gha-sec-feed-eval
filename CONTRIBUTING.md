@@ -80,11 +80,17 @@ A fragment file looks like:
 ## Release flow (3-workflow split)
 
 1. **Bump + collect fragments + open PR.**
-   `gh workflow run bump-my-version.yaml -f bump_type=minor` →
-   `bump-my-version --no-tag` updates `pyproject.toml` + README badge,
-   `scriv collect` rolls `changelog.d/` into `CHANGELOG.md`, workflow
-   opens a release PR.
-2. **Squash-merge the release PR.**
+   `gh workflow run bump-version.yaml -f bump_type=minor` → the shared
+   `qte77/.github` bump workflow runs `bump-my-version --no-commit --no-tag`
+   (`pyproject.toml` + README badge), `uv lock` (this package's version in
+   `uv.lock`) and `scriv collect` (`changelog.d/` into `CHANGELOG.md`), makes
+   one signed commit through the API on a `bump-*` branch and opens a release
+   PR with `GITHUB_TOKEN`.
+2. **Approve the checks, then squash-merge the release PR.**
+   GitHub documents that a PR opened by a workflow with `GITHUB_TOKEN` gets
+   its `pull_request` runs in an approval-required state: open the release PR
+   and select **Approve workflows to run** in the merge box
+   ([events that trigger workflows](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request)).
    `tag-release.yaml` triggers on push-to-`main` paths:`pyproject.toml`,
    diffs the version line, creates the annotated `v{new}` tag against
    the main commit via `POST /repos/.../git/tags`.
@@ -94,6 +100,10 @@ A fragment file looks like:
    runs Syft SBOM + `attest-build-provenance` on the source tarball.
 
 `bump-my-version` no longer touches `CHANGELOG.md` (scriv owns it).
+
+The bump run has no `step-security/harden-runner` step for now: a caller
+can't add steps to a called workflow, and the shared one has none yet. It
+comes back when the shared workflow gains it (#71).
 
 ## Documentation pointers
 

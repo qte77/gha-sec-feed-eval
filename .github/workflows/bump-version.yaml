@@ -1,0 +1,40 @@
+---
+name: Bump version
+
+# Step 1 of the release flow (CONTRIBUTING.md "Release flow"). Thin caller of the shared
+# qte77/.github bump-version.yml: bumps the version files with bump-my-version, syncs uv.lock,
+# collects changelog.d/ into CHANGELOG.md with scriv, makes one signed commit through the API on a
+# bump branch, and opens a `chore(release)` PR with GITHUB_TOKEN. tag-release.yaml tags the
+# squash-merge commit on main.
+# No harden-runner here for now: steps can't be added to a called workflow, and the shared one has
+# none yet (#71).
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump_type:
+        description: "Semver part to bump"
+        required: true
+        default: patch
+        type: choice
+        options:
+          - major
+          - minor
+          - patch
+
+permissions: {}
+
+jobs:
+  bump:
+    # qte77/.github main at 58b6a654ae7a4dddbb115ac661f9968fdc4a6348 (2026-12-18): bump-version.yml as
+    # in tag v0.1.4, with setup-uv v10.4.2, the same version as this repo's own workflows.
+    uses: qte77/.github/.github/workflows/bump-version.yml@58b6a654ae7a4dddbb115ac661f9968fdc4a6348
+    permissions:
+      # what the shared bump job asks for: the signed commit on the bump branch, and the PR
+      contents: write
+      pull-requests: write
+    with:
+      bump_type: ${{ inputs.bump_type }}
+      use_uv: true
+      sync_lockfile: true
+      collect_scriv: true
