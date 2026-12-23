@@ -65,6 +65,8 @@ C1 feed.jsonl
   CI surfaces via non-zero exit. No silent fallback to empty results.
 - **Schema mismatch on C1 input** — `loader` raises `SchemaVersionError`
   with the observed vs expected version. CI fails fast.
+- **Unusable categories file** — `filter.load_categories` raises
+  `CategoriesError`; the CLI prints one error line and exits 2.
 - **Missing vendored STIX/D3FEND data** — `enrich.attack` / `enrich.d3fend`
   fail loud at import time with refresh-procedure pointer to
   [`docs/refresh-vendored-data.md`](refresh-vendored-data.md).
