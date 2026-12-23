@@ -68,6 +68,17 @@ stack_keywords:
     - actions/setup-node
     - codeql-action
     - dependabot
+# Matched against the feed's `vendors` only, as whole words. These names are
+# too common in ref URLs (every github.com link) for `stack_keywords`.
+vendor_keywords:
+  python:
+    - python
+  typescript:
+    - nodejs
+  docker:
+    - docker
+  github-actions:
+    - github
 priority_thresholds:
   act_now: 8.0
   this_week: 5.0

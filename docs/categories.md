@@ -2,7 +2,7 @@
 title: Default categories and override guide
 purpose: Explains the default ecosystem keywords shipped in categories/default.yaml and how consumers override them.
 created: 2026-06-01
-updated: 2026-12-17
+updated: 2026-12-23
 category: technical
 ---
 
@@ -27,6 +27,10 @@ stack_keywords:
   typescript:
     - "@typescript-eslint/*"   # wildcard supported
     # ...
+vendor_keywords:               # optional
+  github-actions:
+    - github
+  # ...
 priority_thresholds:
   act_now: 8.0
   this_week: 5.0
@@ -34,21 +38,33 @@ match_strategy: "keyword-in-refs-or-affected-products"
 ```
 
 - `stack_keywords` — ecosystem slug → keyword list. Keywords match
-  case-insensitively against the `refs` URLs, and only those.
+  case-insensitively as a substring of a `refs` URL, or as a whole word in
+  a `vendors` name (so `uv` matches the vendor `uv` but not `uvicorn`).
+  Any character other than a letter or digit ends a word, so `echo` also
+  matches the vendor `laravel-echo`.
   Wildcard `*` supported at end of token.
+- `vendor_keywords` — optional, same shape. Matched as whole words against
+  `vendors` only, never against `refs`. Use it for names that appear in
+  almost every URL: `github` would put every github.com link into a
+  category. The feed's `vendors` are CPE vendor names, GitHub
+  organisation names taken from refs, or GHSA package names. The defaults
+  list `python`, `nodejs`, `docker` and `github`, names that occur often
+  there.
 - `priority_thresholds` — required, but has no effect at present: the
   buckets always use the fixed cutoffs Act-Now ≥ 8.0 and This-Week ≥ 5.0
   (see [`docs/scoring.md`](scoring.md)).
 - `match_strategy` — currently only `keyword-in-refs-or-affected-products`
-  is supported. Despite its name, affected products are not matched.
+  is supported. "Affected products" are the feed's `vendors`.
 
 ## How filtering works
 
 For each C1 row:
 
-1. Lowercase all `refs[*]` URLs.
-2. For each `(slug, keywords)` pair in `stack_keywords`, if ANY keyword
-   matches, add `slug` to the row's `matched_categories`.
+1. Lowercase all `refs[*]` URLs and `vendors[*]` names.
+2. For each `(slug, keywords)` pair in `stack_keywords`, if ANY keyword is
+   a substring of a ref or a whole word in a vendor name, add `slug` to the
+   row's `matched_categories`. Do the same for `vendor_keywords`, checking
+   vendor names only.
 3. If `matched_categories` is empty, the row is dropped from C2 output.
 4. If non-empty, the row proceeds to scoring + enrichment.
 

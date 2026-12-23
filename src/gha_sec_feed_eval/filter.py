@@ -1,4 +1,4 @@
-"""Category filter — load YAML config + match each row's refs.
+"""Category filter — load YAML config + match each row's refs and vendors.
 
 A row that matches no ecosystem yields an empty `matched_categories` list
 and is dropped from the C2 output by the caller. See `docs/categories.md`
@@ -6,14 +6,20 @@ for the file shape + override semantics.
 
 Match semantics:
 
-* Case-insensitive substring match against `refs[*]` lowercased.
+* `stack_keywords`: case-insensitive substring match against `refs[*]`,
+  and whole-word match against `vendors[*]` (so `uv` does not match
+  `uvicorn`).
+* `vendor_keywords`: whole-word match against `vendors[*]` only. For names
+  such as `github` that would hit almost every ref URL.
 * Wildcard `*` is supported only at the END of a keyword token; the
-  preceding substring must appear in the URL. (Wildcards anywhere else
-  would invite regex-style surprise — keep KISS.)
+  preceding text must appear in the URL, or start a word in the vendor
+  name. (Wildcards anywhere else would invite regex-style surprise — keep
+  KISS.)
 """
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Literal
 
@@ -32,6 +38,7 @@ class CategoriesConfig(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     stack_keywords: Annotated[dict[str, list[str]], Field(min_length=1)]
+    vendor_keywords: dict[str, list[str]] = {}
     priority_thresholds: dict[str, float]
     match_strategy: Literal["keyword-in-refs-or-affected-products"]
 
@@ -52,29 +59,52 @@ def _keyword_matches(keyword: str, haystack: str) -> bool:
     return kw in haystack
 
 
+def _word_matches(keyword: str, name: str) -> bool:
+    """Case-insensitive whole-word (with end-wildcard) match in a vendor name."""
+    kw = keyword.lower()
+    if kw.endswith(_WILDCARD_SUFFIX):
+        pattern = rf"(?<![a-z0-9]){re.escape(kw[:-1])}"
+    else:
+        pattern = rf"(?<![a-z0-9]){re.escape(kw)}(?![a-z0-9])"
+    return re.search(pattern, name) is not None
+
+
+def _hits(row: FeedRow, config: CategoriesConfig) -> list[tuple[str, str]]:
+    """Return the (slug, keyword) pairs that match the row, slugs in config order."""
+    refs = [ref.lower() for ref in row.refs]
+    vendors = [vendor.lower() for vendor in row.vendors]
+
+    def in_vendors(kw: str) -> bool:
+        return any(_word_matches(kw, vendor) for vendor in vendors)
+
+    def in_refs_or_vendors(kw: str) -> bool:
+        return any(_keyword_matches(kw, ref) for ref in refs) or in_vendors(kw)
+
+    hits = [
+        (slug, kw)
+        for slug, keywords in config.stack_keywords.items()
+        for kw in keywords
+        if in_refs_or_vendors(kw)
+    ] + [
+        (slug, kw)
+        for slug, keywords in config.vendor_keywords.items()
+        for kw in keywords
+        if in_vendors(kw)
+    ]
+    order = list(config.stack_keywords) + list(config.vendor_keywords)
+    return sorted(hits, key=lambda hit: order.index(hit[0]))
+
+
 def matched_categories(row: FeedRow, config: CategoriesConfig) -> list[str]:
-    """Return the ecosystem slugs whose keywords matched any of `row.refs`."""
-    haystacks = [ref.lower() for ref in row.refs]
-    matches: list[str] = []
-    for slug, keywords in config.stack_keywords.items():
-        if any(_keyword_matches(kw, hay) for kw in keywords for hay in haystacks):
-            matches.append(slug)
-    return matches
+    """Return the ecosystem slugs whose keywords matched the row's refs or vendors."""
+    return list(dict.fromkeys(slug for slug, _ in _hits(row, config)))
 
 
 def matched_keywords(row: FeedRow, config: CategoriesConfig) -> list[str]:
-    """Return the specific stack_keywords that matched any of `row.refs`.
+    """Return the specific keywords that matched the row's refs or vendors.
 
     Complements :func:`matched_categories` — same match logic, but surfaces
     *which keywords* triggered the match. Wildcards return their configured
     form (e.g. ``@typescript-eslint/*``), not the expanded substring.
     """
-    haystacks = [ref.lower() for ref in row.refs]
-    matches: list[str] = []
-    for keywords in config.stack_keywords.values():
-        for kw in keywords:
-            if kw in matches:
-                continue
-            if any(_keyword_matches(kw, hay) for hay in haystacks):
-                matches.append(kw)
-    return matches
+    return list(dict.fromkeys(kw for _, kw in _hits(row, config)))
