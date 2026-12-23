@@ -45,6 +45,15 @@ inside a reusable workflow, `github.workflow_ref` resolves to the
 Keep both refs identical — when Dependabot or a human bumps one, bump
 the other in the same commit.
 
+The run checks this: right after the checkout it compares the commit
+`eval_ref` resolves to with `job.workflow_sha`, the commit of the
+called workflow. If they differ, it stops with an error naming both
+commits. A tag and the commit it points to count as the same ref,
+because GitHub documents `job.workflow_sha` as a commit SHA
+([job context](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#job-context)).
+Where the context is empty (GitHub Enterprise Server does not provide
+it), the run logs a warning and goes on unchecked.
+
 ## Outputs
 
 | Output | Meaning |

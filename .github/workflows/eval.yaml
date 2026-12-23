@@ -57,19 +57,21 @@ jobs:
           ref: ${{ inputs.eval_ref }}
           persist-credentials: false
 
-      # PROBE (#75 part 2): print the runtime format of the job.workflow_* contexts; removed before review
-      - name: Probe workflow contexts
+      # job.workflow_sha is the commit of this called workflow (github.workflow_sha is the caller's).
+      # An eval_ref that resolves elsewhere would run a different evaluator than the one pinned in
+      # the caller's `uses:`, so stop (#75).
+      - name: Check eval_ref matches the called workflow's commit
         env:
-          JOB_WF_REF: ${{ job.workflow_ref }}
-          JOB_WF_SHA: ${{ job.workflow_sha }}
-          JOB_WF_REPO: ${{ job.workflow_repository }}
-          GH_WF_REF: ${{ github.workflow_ref }}
-          GH_WF_SHA: ${{ github.workflow_sha }}
           EVAL_REF: ${{ inputs.eval_ref }}
+          WORKFLOW_SHA: ${{ job.workflow_sha }}
         run: |
-          printf 'job.workflow_ref=%s\njob.workflow_sha=%s\njob.workflow_repository=%s\n' "$JOB_WF_REF" "$JOB_WF_SHA" "$JOB_WF_REPO"
-          printf 'github.workflow_ref=%s\ngithub.workflow_sha=%s\ninputs.eval_ref=%s\n' "$GH_WF_REF" "$GH_WF_SHA" "$EVAL_REF"
-          printf 'checkout HEAD=%s\n' "$(git rev-parse HEAD)"
+          head_sha=$(git rev-parse HEAD)
+          if [ -z "$WORKFLOW_SHA" ]; then
+            echo "::warning::job.workflow_sha is empty; eval_ref ($EVAL_REF -> $head_sha) not checked"
+          elif [ "$head_sha" != "$WORKFLOW_SHA" ]; then
+            echo "::error::eval_ref '$EVAL_REF' resolves to $head_sha, but this workflow runs from $WORKFLOW_SHA. Set eval_ref to the same ref as the @ref in your uses: line."
+            exit 1
+          fi
 
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
         with:

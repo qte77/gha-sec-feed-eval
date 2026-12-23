@@ -1,0 +1,8 @@
+---
+# actionlint 1.7.12 (newest release) does not know the job.workflow_* contexts that GitHub documents
+# (https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#job-context).
+# Drop this when actionlint knows them.
+paths:
+  .github/workflows/eval.yaml:
+    ignore:
+      - 'property "workflow_sha" is not defined in object type'
