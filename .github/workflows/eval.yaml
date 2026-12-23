@@ -57,6 +57,20 @@ jobs:
           ref: ${{ inputs.eval_ref }}
           persist-credentials: false
 
+      # PROBE (#75 part 2): print the runtime format of the job.workflow_* contexts; removed before review
+      - name: Probe workflow contexts
+        env:
+          JOB_WF_REF: ${{ job.workflow_ref }}
+          JOB_WF_SHA: ${{ job.workflow_sha }}
+          JOB_WF_REPO: ${{ job.workflow_repository }}
+          GH_WF_REF: ${{ github.workflow_ref }}
+          GH_WF_SHA: ${{ github.workflow_sha }}
+          EVAL_REF: ${{ inputs.eval_ref }}
+        run: |
+          printf 'job.workflow_ref=%s\njob.workflow_sha=%s\njob.workflow_repository=%s\n' "$JOB_WF_REF" "$JOB_WF_SHA" "$JOB_WF_REPO"
+          printf 'github.workflow_ref=%s\ngithub.workflow_sha=%s\ninputs.eval_ref=%s\n' "$GH_WF_REF" "$GH_WF_SHA" "$EVAL_REF"
+          printf 'checkout HEAD=%s\n' "$(git rev-parse HEAD)"
+
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
         with:
           # The newest uv that the pinned action knows, so it changes only with the pin above
