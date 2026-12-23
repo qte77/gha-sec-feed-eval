@@ -112,10 +112,10 @@ python -m gha_sec_feed_eval \
 Or in a reusable workflow caller:
 
 ```yaml
-uses: qte77/gha-sec-feed-eval/.github/workflows/eval.yaml@v0.1.0
+uses: qte77/gha-sec-feed-eval/.github/workflows/eval.yaml@v0.2.0
 with:
   categories_file: categories/consumer.yaml
-  eval_ref: v0.1.0
+  eval_ref: v0.2.0
 ```
 
 See [`docs/consumer-guide.md`](consumer-guide.md) for the full

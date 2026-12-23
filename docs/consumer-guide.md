@@ -20,11 +20,11 @@ permissions: {}
 
 jobs:
   eval:
-    uses: qte77/gha-sec-feed-eval/.github/workflows/eval.yaml@v0.1.0
+    uses: qte77/gha-sec-feed-eval/.github/workflows/eval.yaml@v0.2.0
     permissions:
       contents: read
     with:
-      eval_ref: v0.1.0   # REQUIRED — must equal the @ref in `uses:` above
+      eval_ref: v0.2.0   # REQUIRED — must equal the @ref in `uses:` above
 ```
 
 All other inputs are optional:
