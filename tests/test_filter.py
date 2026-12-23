@@ -208,6 +208,53 @@ def test_load_categories_lets_an_explicit_key_override_a_merged_one(tmp_path):
     assert cfg.stack_keywords == {"python": ["poetry"], "go": ["golang"]}
 
 
+@pytest.mark.parametrize(
+    ("body", "message"),
+    [
+        (
+            "stack_keywords:\n  <<: {python: [pip], python: [poetry]}\n",
+            "repeated key python at line 2, column 23",
+        ),
+        (
+            "stack_keywords:\n  <<: [{python: [pip], python: [poetry]}]\n",
+            "repeated key python at line 2, column 24",
+        ),
+        (
+            "stack_keywords:\n  <<: {python: [pip]}\n  <<: {python: [poetry]}\n",
+            "repeated key << at line 3, column 3",
+        ),
+    ],
+    ids=["merge-source", "merge-source-in-list", "two-merge-keys"],
+)
+def test_load_categories_refuses_a_repeated_key_in_a_merge(body, message, tmp_path):
+    """A merged mapping is checked too, and a second `<<` would drop the first."""
+    yaml_path = tmp_path / "categories.yaml"
+    yaml_path.write_text(body + _STRATEGY, encoding="utf-8")
+    with pytest.raises(CategoriesError) as info:
+        load_categories(yaml_path)
+    assert str(info.value) == message
+
+
+def test_load_categories_accepts_a_merged_mapping_reused_through_an_alias(tmp_path):
+    """Merging rewrites the anchored mapping; its reuse is not a repeat."""
+    yaml_path = tmp_path / "categories.yaml"
+    yaml_path.write_text(
+        "stack_keywords:\n  <<: &m\n    <<: {python: [pip]}\n    python: [poetry]\n"
+        "vendor_keywords: *m\n" + _STRATEGY,
+        encoding="utf-8",
+    )
+    cfg = load_categories(yaml_path)
+    assert cfg.stack_keywords == {"python": ["poetry"]}
+    assert cfg.vendor_keywords == {"python": ["poetry"]}
+
+
+def test_load_categories_accepts_an_equals_sign_key(tmp_path):
+    """`=` resolves to YAML's value tag; it is still an ordinary key."""
+    yaml_path = tmp_path / "categories.yaml"
+    yaml_path.write_text("stack_keywords:\n  =: [x]\n" + _STRATEGY, encoding="utf-8")
+    assert load_categories(yaml_path).stack_keywords == {"=": ["x"]}
+
+
 def test_load_categories_loads_shipped_defaults():
     """The repo-shipped categories/default.yaml is a valid config."""
     cfg = load_categories("categories/default.yaml")

@@ -66,8 +66,11 @@ output, with one line `error: categories file is not usable: …` and exit code
 2. The line names the cause: for a syntax error the YAML position, for a
 repeated key the key and its position, for an invalid config the failing keys
 and error types. Keys are cut to 40 characters. It never shows a value from
-the file. A key that overrides one brought in by a YAML merge key (`<<`) is
-not a repeat.
+the file, unless an alias reuses that value as a repeated key; for an alias
+the position is that of its anchor. Mappings brought in by a YAML merge key
+(`<<`) are checked too, and a key that overrides a merged one is not a
+repeat; two `<<` keys in one mapping are, so list the sources in one
+(`<<: [*a, *b]`).
 
 ## How filtering works
 

@@ -57,32 +57,54 @@ class _RepeatedKeyError(yaml.YAMLError):
         self.mark = mark
 
 
-def _construct_unique_mapping(loader: yaml.SafeLoader, node: yaml.MappingNode) -> dict:
-    """Build a mapping as `SafeLoader` does, but refuse a repeated key.
-
-    PyYAML keeps the last of two equal keys, so a second block would replace
-    the first without a word. Merge keys (`<<`) are left to PyYAML: an explicit
-    key may override a merged one. Keys that are not scalars are left to
-    PyYAML too, which refuses them as unhashable.
-    """
-    seen: set[object] = set()
-    for key_node, _ in node.value:
-        if not isinstance(key_node, yaml.ScalarNode) or key_node.tag == "tag:yaml.org,2002:merge":
-            continue
-        key = loader.construct_object(key_node)
-        if key in seen:
-            raise _RepeatedKeyError(key_node.value[:40], key_node.start_mark)
-        seen.add(key)
-    return loader.construct_mapping(node)
+_MERGE_TAG = "tag:yaml.org,2002:merge"
+_VALUE_TAG = "tag:yaml.org,2002:value"
+_MERGE_KEY = object()
 
 
 class _UniqueKeyLoader(yaml.SafeLoader):
-    """`SafeLoader` that refuses repeated mapping keys."""
+    """`SafeLoader` that refuses a repeated key in any mapping.
+
+    PyYAML keeps the last of two equal keys, so a second block would replace
+    the first without a word. The check runs in `flatten_mapping`, which
+    PyYAML calls for every mapping and every merge source, once per node and
+    before merging rewrites the node: an explicit key may still override a
+    merged one. Keys that are not scalars are left to PyYAML, which refuses
+    them as unhashable.
+    """
+
+    def __init__(self, stream: str) -> None:
+        super().__init__(stream)
+        self._checked: set[yaml.Node] = set()
+
+    def flatten_mapping(self, node: yaml.MappingNode) -> None:
+        if node not in self._checked:
+            self._checked.add(node)
+            seen: set[object] = set()
+            for key_node, _ in node.value:
+                if isinstance(key_node, yaml.ScalarNode):
+                    self._check_key(key_node, seen)
+        super().flatten_mapping(node)
+
+    def _check_key(self, key_node: yaml.ScalarNode, seen: set[object]) -> None:
+        if key_node.tag == _MERGE_TAG:
+            key = _MERGE_KEY
+        elif key_node.tag == _VALUE_TAG:
+            key = key_node.value  # `=`; PyYAML makes it a plain string later
+        else:
+            key = self.construct_object(key_node)
+        if key in seen:
+            raise _RepeatedKeyError(key_node.value[:40], key_node.start_mark)
+        seen.add(key)
 
 
-_UniqueKeyLoader.add_constructor(
-    yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _construct_unique_mapping
-)
+def _load_yaml(text: str) -> object:
+    """Parse one YAML document as `yaml.safe_load` does, refusing repeated keys."""
+    loader = _UniqueKeyLoader(text)
+    try:
+        return loader.get_single_data()
+    finally:
+        loader.dispose()
 
 
 def load_categories(path: str | Path) -> CategoriesConfig:
@@ -102,7 +124,7 @@ def load_categories(path: str | Path) -> CategoriesConfig:
         msg = f"cannot be read ({exc.strerror})"
         raise CategoriesError(msg) from exc
     try:
-        data = yaml.load(text, Loader=_UniqueKeyLoader)  # noqa: S506 - SafeLoader subclass
+        data = _load_yaml(text)
     except _RepeatedKeyError as exc:
         msg = f"repeated key {exc.key} at line {exc.mark.line + 1}, column {exc.mark.column + 1}"
         raise CategoriesError(msg) from exc
