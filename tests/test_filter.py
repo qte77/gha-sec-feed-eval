@@ -15,6 +15,8 @@ Match semantics per docs/categories.md:
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
@@ -132,6 +134,125 @@ def test_load_categories_refuses_an_unusable_file(tmp_path, content, message):
 def test_load_categories_refuses_a_path_it_cannot_read(tmp_path):
     with pytest.raises(CategoriesError, match=r"^cannot be read \("):
         load_categories(tmp_path)
+
+
+_STRATEGY = 'match_strategy: "keyword-in-refs-or-affected-products"\n'
+
+
+def test_load_categories_refuses_a_repeated_top_level_key(tmp_path):
+    """A second `stack_keywords` block would silently replace the first (#97)."""
+    default = Path("categories/default.yaml").read_text(encoding="utf-8")
+    if not default.endswith("\n"):
+        default += "\n"
+    line = default.count("\n") + 1
+    yaml_path = tmp_path / "categories.yaml"
+    yaml_path.write_text(default + "stack_keywords: {go: [golang]}\n", encoding="utf-8")
+    with pytest.raises(CategoriesError) as info:
+        load_categories(yaml_path)
+    assert str(info.value) == f"repeated key stack_keywords at line {line}, column 1"
+
+
+@pytest.mark.parametrize(
+    ("body", "message"),
+    [
+        (
+            "stack_keywords:\n  python: [pip]\n  python: [poetry]\n",
+            "repeated key python at line 3, column 3",
+        ),
+        (
+            "stack_keywords:\n  python: [pip]\n  go: [golang]\n  python: [poetry]\n",
+            "repeated key python at line 4, column 3",
+        ),
+        (
+            "stack_keywords:\n  " + "k" * 100 + ": [a]\n  " + "k" * 100 + ": [b]\n",
+            "repeated key " + "k" * 40 + " at line 3, column 3",
+        ),
+        (
+            "stack_keywords:\n  " + "9" * 60 + ": [a]\n  " + "9" * 60 + ": [b]\n",
+            "repeated key " + "9" * 40 + " at line 3, column 3",
+        ),
+        (
+            "stack_keywords:\n  1: [a]\n  0x1: [b]\n",
+            "repeated key 0x1 at line 3, column 3",
+        ),
+    ],
+    ids=["ecosystem", "ecosystem-apart", "long-key-cut", "long-int-key-cut", "same-int-value"],
+)
+def test_load_categories_refuses_a_repeated_nested_key(body, message, tmp_path):
+    """The key is named as written, cut to 40 characters like other keys from
+    the file, with its position; never a value."""
+    yaml_path = tmp_path / "categories.yaml"
+    yaml_path.write_text(body + _STRATEGY, encoding="utf-8")
+    with pytest.raises(CategoriesError) as info:
+        load_categories(yaml_path)
+    assert str(info.value) == message
+
+
+def test_load_categories_does_not_put_a_mapping_key_in_the_message(tmp_path):
+    yaml_path = tmp_path / "categories.yaml"
+    yaml_path.write_text("? {secret: 1}\n: x\n? {secret: 1}\n: y\n", encoding="utf-8")
+    with pytest.raises(CategoriesError) as info:
+        load_categories(yaml_path)
+    assert "secret" not in str(info.value)
+    assert str(info.value).startswith("not valid YAML")
+
+
+def test_load_categories_lets_an_explicit_key_override_a_merged_one(tmp_path):
+    """A YAML merge key (`<<`) is not a repeat: the explicit key wins, as YAML says."""
+    yaml_path = tmp_path / "categories.yaml"
+    yaml_path.write_text(
+        "stack_keywords:\n  <<: {python: [pip], go: [golang]}\n  python: [poetry]\n" + _STRATEGY,
+        encoding="utf-8",
+    )
+    cfg = load_categories(yaml_path)
+    assert cfg.stack_keywords == {"python": ["poetry"], "go": ["golang"]}
+
+
+@pytest.mark.parametrize(
+    ("body", "message"),
+    [
+        (
+            "stack_keywords:\n  <<: {python: [pip], python: [poetry]}\n",
+            "repeated key python at line 2, column 23",
+        ),
+        (
+            "stack_keywords:\n  <<: [{python: [pip], python: [poetry]}]\n",
+            "repeated key python at line 2, column 24",
+        ),
+        (
+            "stack_keywords:\n  <<: {python: [pip]}\n  <<: {python: [poetry]}\n",
+            "repeated key << at line 3, column 3",
+        ),
+    ],
+    ids=["merge-source", "merge-source-in-list", "two-merge-keys"],
+)
+def test_load_categories_refuses_a_repeated_key_in_a_merge(body, message, tmp_path):
+    """A merged mapping is checked too, and a second `<<` would drop the first."""
+    yaml_path = tmp_path / "categories.yaml"
+    yaml_path.write_text(body + _STRATEGY, encoding="utf-8")
+    with pytest.raises(CategoriesError) as info:
+        load_categories(yaml_path)
+    assert str(info.value) == message
+
+
+def test_load_categories_accepts_a_merged_mapping_reused_through_an_alias(tmp_path):
+    """Merging rewrites the anchored mapping; its reuse is not a repeat."""
+    yaml_path = tmp_path / "categories.yaml"
+    yaml_path.write_text(
+        "stack_keywords:\n  <<: &m\n    <<: {python: [pip]}\n    python: [poetry]\n"
+        "vendor_keywords: *m\n" + _STRATEGY,
+        encoding="utf-8",
+    )
+    cfg = load_categories(yaml_path)
+    assert cfg.stack_keywords == {"python": ["poetry"]}
+    assert cfg.vendor_keywords == {"python": ["poetry"]}
+
+
+def test_load_categories_accepts_an_equals_sign_key(tmp_path):
+    """`=` resolves to YAML's value tag; it is still an ordinary key."""
+    yaml_path = tmp_path / "categories.yaml"
+    yaml_path.write_text("stack_keywords:\n  =: [x]\n" + _STRATEGY, encoding="utf-8")
+    assert load_categories(yaml_path).stack_keywords == {"=": ["x"]}
 
 
 def test_load_categories_loads_shipped_defaults():
