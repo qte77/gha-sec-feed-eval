@@ -286,3 +286,35 @@ def test_live_resolve_epss_fetches_real_score():
     score = resolve_epss(row, http_get=get)
     assert score is not None
     assert 0.0 <= score <= 1.0
+
+
+def _raw_epss_body(epss_json: str) -> bytes:
+    """An OK envelope whose `epss` value is the given raw JSON text."""
+    return f'{{"status": "OK", "data": [{{"epss": {epss_json}}}]}}'.encode()
+
+
+@pytest.mark.parametrize(
+    "epss_json",
+    ['"nan"', '"inf"', '"-inf"', '"2"', '"-1"', '"1e400"', "NaN", "Infinity", "true", "false"],
+)
+def test_resolve_epss_refuses_a_score_that_is_not_a_number_from_0_to_1(epss_json, monkeypatch):
+    """Such an answer stops the run with an error naming the row (#66);
+    a JSON boolean is refused too, not read as 1.0 or 0.0."""
+    monkeypatch.delenv("GSFE_OFFLINE", raising=False)
+    row = _row(None, "CVE-2026-99999")
+    with pytest.raises(EpssFetchError, match="CVE-2026-99999"):
+        resolve_epss(row, http_get=lambda _u: _raw_epss_body(epss_json))
+
+
+def test_resolve_epss_refuses_an_integer_too_large_for_a_float(monkeypatch):
+    """A huge JSON integer used to escape as OverflowError, a traceback."""
+    monkeypatch.delenv("GSFE_OFFLINE", raising=False)
+    with pytest.raises(EpssFetchError, match="CVE-2026-12345"):
+        resolve_epss(_row(epss=None), http_get=lambda _u: _raw_epss_body("9" * 400))
+
+
+@pytest.mark.parametrize(("epss_json", "expected"), [('"0"', 0.0), ('"1"', 1.0), ("0.25", 0.25)])
+def test_resolve_epss_accepts_the_bounds(epss_json, expected, monkeypatch):
+    monkeypatch.delenv("GSFE_OFFLINE", raising=False)
+    score = resolve_epss(_row(epss=None), http_get=lambda _u: _raw_epss_body(epss_json))
+    assert score == expected

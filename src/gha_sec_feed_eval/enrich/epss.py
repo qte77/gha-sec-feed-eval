@@ -43,7 +43,7 @@ def _build_url(cve_id: str) -> str:
     return f"{_EPSS_API_URL}?cve={quote(cve_id, safe='')}"
 
 
-def _parse_score(body: bytes) -> float | None:
+def _parse_score(body: bytes, row_id: str) -> float | None:
     try:
         envelope = json.loads(body)
     except ValueError as exc:  # invalid JSON or invalid UTF-8
@@ -63,10 +63,16 @@ def _parse_score(body: bytes) -> float | None:
         return None
 
     try:
-        return float(data[0]["epss"])
-    except (LookupError, TypeError, ValueError) as exc:
-        msg = f"EPSS payload has no numeric epss field: {exc!r}"
+        value = data[0]["epss"]
+        score = float(value)
+    except (LookupError, TypeError, ValueError, OverflowError) as exc:
+        msg = f"EPSS answer for {row_id} has no numeric epss field: {exc!r}"
         raise EpssFetchError(msg) from exc
+    # `not 0 <= x <= 1` also catches nan; a JSON boolean is not a score.
+    if isinstance(value, bool) or not 0.0 <= score <= 1.0:
+        msg = f"EPSS score for {row_id} is not a number from 0 to 1: {value!r}"
+        raise EpssFetchError(msg)
+    return score
 
 
 def resolve_epss(
@@ -88,4 +94,4 @@ def resolve_epss(
         msg = f"EPSS lookups took more than {EPSS_LOOKUP_BUDGET_S // 60} minutes in total; stopping"
         raise EpssFetchError(msg)
     body = http_get(_build_url(row.id))
-    return _parse_score(body)
+    return _parse_score(body, row.id)

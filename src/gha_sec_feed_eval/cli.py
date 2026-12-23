@@ -93,6 +93,8 @@ def run(
     rows = parse_feed(feed_text)
 
     categories = load_categories(settings.categories_file)
+    if "priority_thresholds" in categories.model_fields_set:
+        _print_warning(_PRIORITY_THRESHOLDS_DEPRECATED)
     attack = load_attack_mapping(settings.attack_data_path)
     d3fend = load_d3fend_mapping(settings.d3fend_data_path)
 
@@ -173,6 +175,21 @@ def _print_error(message: str) -> None:
     """
     line = visible(message).replace("##[", r"##\u{5b}")
     print(f"error: {line}", file=sys.stderr)
+
+
+_PRIORITY_THRESHOLDS_DEPRECATED = (
+    "the categories file sets priority_thresholds, which is deprecated and ignored; "
+    "remove it, a later release will reject it"
+)
+
+
+def _print_warning(message: str) -> None:
+    """Print a constant warning as a plain line and as a runner annotation.
+
+    Only for fixed text: unlike `_print_error`, nothing is escaped.
+    """
+    print(f"warning: {message}", file=sys.stderr)
+    print(f"::warning::{message}", file=sys.stderr)
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -31,9 +31,6 @@ vendor_keywords:               # optional
   github-actions:
     - github
   # ...
-priority_thresholds:
-  act_now: 8.0
-  this_week: 5.0
 match_strategy: "keyword-in-refs-or-affected-products"
 ```
 
@@ -49,10 +46,18 @@ match_strategy: "keyword-in-refs-or-affected-products"
   category. The feed's `vendors` are CPE vendor names, GitHub
   organisation names taken from refs, or GHSA package names. The defaults
   list `python`, `nodejs`, `docker` and `github`, names that occur often
-  there.
-- `priority_thresholds` — required, but has no effect at present: the
-  buckets always use the fixed cutoffs Act-Now ≥ 8.0 and This-Week ≥ 5.0
-  (see [`docs/scoring.md`](scoring.md)).
+  there. The `github` vendor labels a row `github-actions`, but it covers
+  GitHub products in general, such as GitHub Enterprise Server, the GitHub
+  MCP Server and the CodeQL CLI, and now and then a project outside GitHub
+  whose vendor the feed took from a github.com link. This is kept on
+  purpose. Removing `github` from `vendor_keywords` drops this vendor
+  match only: a row that also matches another keyword, a `github-actions`
+  stack keyword included, stays in the output under that category.
+- `priority_thresholds` — deprecated and ignored: the buckets always use
+  the fixed cutoffs Act-Now ≥ 8.0 and This-Week ≥ 5.0 (see
+  [`docs/scoring.md`](scoring.md)). A file that still sets it loads, and
+  the run prints a warning; a later release will reject it. v0.1.0
+  still requires the field, so a file without it fails there.
 - `match_strategy` — currently only `keyword-in-refs-or-affected-products`
   is supported. "Affected products" are the feed's `vendors`.
 
@@ -77,8 +82,7 @@ patterns:
 - **Narrow** to one ecosystem (e.g., Python-only at a Python shop).
 - **Replace** keyword lists with internal package names.
 
-Example consumer override (other `priority_thresholds` values would not
-change the result, see above):
+Example consumer override:
 
 ```yaml
 stack_keywords:
@@ -88,9 +92,6 @@ stack_keywords:
   python:
     - fastapi
     - sqlalchemy
-priority_thresholds:
-  act_now: 8.0
-  this_week: 5.0
 match_strategy: "keyword-in-refs-or-affected-products"
 ```
 
