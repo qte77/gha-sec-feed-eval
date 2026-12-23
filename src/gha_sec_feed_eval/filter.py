@@ -48,6 +48,65 @@ class CategoriesError(ValueError):
     """The categories file is not text, not YAML, or not a valid config."""
 
 
+class _RepeatedKeyError(yaml.YAMLError):
+    """A mapping in the categories file names the same key twice."""
+
+    def __init__(self, key: str, mark: yaml.Mark) -> None:
+        super().__init__(key)
+        self.key = key
+        self.mark = mark
+
+
+_MERGE_TAG = "tag:yaml.org,2002:merge"
+_VALUE_TAG = "tag:yaml.org,2002:value"
+_MERGE_KEY = object()
+
+
+class _UniqueKeyLoader(yaml.SafeLoader):
+    """`SafeLoader` that refuses a repeated key in any mapping.
+
+    PyYAML keeps the last of two equal keys, so a second block would replace
+    the first without a word. The check runs in `flatten_mapping`, which
+    PyYAML calls for every mapping and every merge source, once per node and
+    before merging rewrites the node: an explicit key may still override a
+    merged one. Keys that are not scalars are left to PyYAML, which refuses
+    them as unhashable.
+    """
+
+    def __init__(self, stream: str) -> None:
+        super().__init__(stream)
+        self._checked: set[yaml.Node] = set()
+
+    def flatten_mapping(self, node: yaml.MappingNode) -> None:
+        if node not in self._checked:
+            self._checked.add(node)
+            seen: set[object] = set()
+            for key_node, _ in node.value:
+                if isinstance(key_node, yaml.ScalarNode):
+                    self._check_key(key_node, seen)
+        super().flatten_mapping(node)
+
+    def _check_key(self, key_node: yaml.ScalarNode, seen: set[object]) -> None:
+        if key_node.tag == _MERGE_TAG:
+            key = _MERGE_KEY
+        elif key_node.tag == _VALUE_TAG:
+            key = key_node.value  # `=`; PyYAML makes it a plain string later
+        else:
+            key = self.construct_object(key_node)
+        if key in seen:
+            raise _RepeatedKeyError(key_node.value[:40], key_node.start_mark)
+        seen.add(key)
+
+
+def _load_yaml(text: str) -> object:
+    """Parse one YAML document as `yaml.safe_load` does, refusing repeated keys."""
+    loader = _UniqueKeyLoader(text)
+    try:
+        return loader.get_single_data()
+    finally:
+        loader.dispose()
+
+
 def load_categories(path: str | Path) -> CategoriesConfig:
     """Read a YAML file and parse into `CategoriesConfig`.
 
@@ -65,7 +124,10 @@ def load_categories(path: str | Path) -> CategoriesConfig:
         msg = f"cannot be read ({exc.strerror})"
         raise CategoriesError(msg) from exc
     try:
-        data = yaml.safe_load(text)
+        data = _load_yaml(text)
+    except _RepeatedKeyError as exc:
+        msg = f"repeated key {exc.key} at line {exc.mark.line + 1}, column {exc.mark.column + 1}"
+        raise CategoriesError(msg) from exc
     except yaml.YAMLError as exc:
         mark = getattr(exc, "problem_mark", None)
         where = f" at line {mark.line + 1}, column {mark.column + 1}" if mark else ""
