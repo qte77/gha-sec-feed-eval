@@ -58,7 +58,6 @@ _MINIMAL_CONFIG = CategoriesConfig.model_validate(
             "typescript": ["npm", "react", "@typescript-eslint/*"],
             "github-actions": ["actions/checkout"],
         },
-        "priority_thresholds": {"act_now": 8.0, "this_week": 5.0},
         "match_strategy": "keyword-in-refs-or-affected-products",
     }
 )
@@ -72,12 +71,25 @@ def test_load_categories_returns_pydantic_model(tmp_path):
     yaml_path.write_text(
         "stack_keywords:\n"
         "  python:\n    - pip\n"
-        "priority_thresholds: {act_now: 8.0, this_week: 5.0}\n"
         'match_strategy: "keyword-in-refs-or-affected-products"\n'
     )
     cfg = load_categories(yaml_path)
     assert isinstance(cfg, CategoriesConfig)
     assert cfg.stack_keywords == {"python": ["pip"]}
+    assert cfg.priority_thresholds is None
+
+
+def test_load_categories_still_accepts_deprecated_priority_thresholds(tmp_path):
+    """`priority_thresholds` is deprecated and ignored, but a file that still
+    has it loads (#66); the CLI warns about it."""
+    yaml_path = tmp_path / "categories.yaml"
+    yaml_path.write_text(
+        "stack_keywords:\n"
+        "  python:\n    - pip\n"
+        "priority_thresholds: {act_now: 8.0, this_week: 5.0}\n"
+        'match_strategy: "keyword-in-refs-or-affected-products"\n'
+    )
+    cfg = load_categories(yaml_path)
     assert cfg.priority_thresholds == {"act_now": 8.0, "this_week": 5.0}
 
 
@@ -103,7 +115,6 @@ def test_categories_config_rejects_unknown_match_strategy(bad_strategy: str):
         CategoriesConfig.model_validate(
             {
                 "stack_keywords": {"python": ["pip"]},
-                "priority_thresholds": {"act_now": 8.0, "this_week": 5.0},
                 "match_strategy": bad_strategy,
             }
         )
@@ -115,7 +126,6 @@ def test_categories_config_rejects_empty_stack_keywords():
         CategoriesConfig.model_validate(
             {
                 "stack_keywords": {},
-                "priority_thresholds": {"act_now": 8.0, "this_week": 5.0},
                 "match_strategy": "keyword-in-refs-or-affected-products",
             }
         )
@@ -204,7 +214,6 @@ _VENDOR_CONFIG = CategoriesConfig.model_validate(
             "github-actions": ["github"],
             "python": ["python"],
         },
-        "priority_thresholds": {"act_now": 8.0, "this_week": 5.0},
         "match_strategy": "keyword-in-refs-or-affected-products",
     }
 )
@@ -254,7 +263,6 @@ def test_keyword_dots_are_literal_in_vendor_matching():
     config = CategoriesConfig.model_validate(
         {
             "stack_keywords": {"typescript": ["node.js"]},
-            "priority_thresholds": {"act_now": 8.0, "this_week": 5.0},
             "match_strategy": "keyword-in-refs-or-affected-products",
         }
     )
@@ -267,7 +275,6 @@ def test_slug_only_in_vendor_keywords_follows_the_stack_slugs():
         {
             "stack_keywords": {"python": ["fastapi"]},
             "vendor_keywords": {"kubernetes": ["kubernetes"]},
-            "priority_thresholds": {"act_now": 8.0, "this_week": 5.0},
             "match_strategy": "keyword-in-refs-or-affected-products",
         }
     )

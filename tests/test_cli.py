@@ -215,6 +215,34 @@ def test_main_returns_0_on_success(monkeypatch, tmp_path):
     assert (tmp_path / "priority.jsonl").exists()
 
 
+@pytest.mark.parametrize("value", ["{act_now: 8.0, this_week: 5.0}", "null"])
+def test_main_warns_when_categories_set_deprecated_priority_thresholds(
+    value, monkeypatch, tmp_path, capsys
+):
+    """The field is deprecated and ignored (#66): the run still succeeds and
+    prints a plain warning plus a runner annotation, an explicit null too."""
+    cats = tmp_path / "categories.yaml"
+    default = Path("categories/default.yaml").read_text(encoding="utf-8")
+    cats.write_text(f"{default}\npriority_thresholds: {value}\n", encoding="utf-8")
+    monkeypatch.setattr("gha_sec_feed_eval.cli.http_get", _stub_get_returning_fixture)
+    monkeypatch.setenv("GSFE_OFFLINE", "1")
+    out = tmp_path / "out"
+    assert main(["--output-dir", str(out), "--categories-file", str(cats)]) == 0
+    assert (out / "priority.jsonl").exists()
+    lines = capsys.readouterr().err.splitlines()
+    assert len(lines) == 2
+    assert lines[0].startswith("warning: ")
+    assert lines[1].startswith("::warning::")
+    assert all("priority_thresholds" in line and str(cats) not in line for line in lines)
+
+
+def test_main_does_not_warn_with_the_shipped_categories(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr("gha_sec_feed_eval.cli.http_get", _stub_get_returning_fixture)
+    monkeypatch.setenv("GSFE_OFFLINE", "1")
+    assert main(["--output-dir", str(tmp_path)]) == 0
+    assert capsys.readouterr().err == ""
+
+
 def test_main_overrides_feed_url_via_flag(monkeypatch, tmp_path):
     captured: list[str] = []
 

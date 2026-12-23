@@ -39,7 +39,7 @@ class CategoriesConfig(BaseModel):
 
     stack_keywords: Annotated[dict[str, list[str]], Field(min_length=1)]
     vendor_keywords: dict[str, list[str]] = {}
-    priority_thresholds: dict[str, float]
+    priority_thresholds: dict[str, float] | None = None  # deprecated, ignored (#66)
     match_strategy: Literal["keyword-in-refs-or-affected-products"]
 
 
