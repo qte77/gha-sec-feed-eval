@@ -111,10 +111,11 @@ exclude_lines = [
 ]
 
 # Atomic version bumping. [project].version is the single source of
-# truth; bumpversion bumps + commits + syncs the README badge. Tag
-# creation is deferred to tag-release.yaml so the tag lands on the
-# main merge commit. CHANGELOG.md is owned by scriv (below) and
-# collected inside the bump-my-version.yaml workflow.
+# truth; bumpversion bumps it and syncs the README badge. The
+# bump-version.yaml workflow runs it with --no-commit and makes one signed
+# commit itself. Tag creation is deferred to tag-release.yaml so the tag
+# lands on the main merge commit. CHANGELOG.md is owned by scriv (below)
+# and collected inside the bump-version.yaml workflow.
 [tool.bumpversion]
 current_version = "0.2.0"
 parse = "(?P<major>\\d+)\\.(?P<minor>\\d+)\\.(?P<patch>\\d+)"
@@ -141,7 +142,7 @@ replace = "version-{new_version}-blue"
 # Changelog fragments — each PR adds one under changelog.d/ via
 # `make changelog_new`; `make changelog_preview` shows the assembled
 # entry. Fragments are collected at release time by the
-# bump-my-version.yaml workflow. Categories mirror CHANGELOG.md's
+# bump-version.yaml workflow. Categories mirror CHANGELOG.md's
 # Keep-a-Changelog preamble.
 [tool.scriv]
 format = "md"
