@@ -40,12 +40,16 @@ match_strategy: "keyword-in-refs-or-affected-products"
 - `stack_keywords` — ecosystem slug → keyword list. Keywords match
   case-insensitively as a substring of a `refs` URL, or as a whole word in
   a `vendors` name (so `uv` matches the vendor `uv` but not `uvicorn`).
+  Any character other than a letter or digit ends a word, so `echo` also
+  matches the vendor `laravel-echo`.
   Wildcard `*` supported at end of token.
 - `vendor_keywords` — optional, same shape. Matched as whole words against
   `vendors` only, never against `refs`. Use it for names that appear in
   almost every URL: `github` would put every github.com link into a
-  category. The feed's `vendors` are ecosystem-level names such as
-  `python`, `nodejs`, `docker` and `github`; the defaults list those four.
+  category. The feed's `vendors` are CPE vendor names, GitHub
+  organisation names taken from refs, or GHSA package names. The defaults
+  list `python`, `nodejs`, `docker` and `github`, names that occur often
+  there.
 - `priority_thresholds` — required, but has no effect at present: the
   buckets always use the fixed cutoffs Act-Now ≥ 8.0 and This-Week ≥ 5.0
   (see [`docs/scoring.md`](scoring.md)).

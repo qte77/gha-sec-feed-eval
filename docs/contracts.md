@@ -2,7 +2,7 @@
 title: Contracts (C1 input + C2 output)
 purpose: Authoritative schemas for the C1 feed we consume and the C2 output we emit. Lists the accepted C1 versions and the emitted C2 version.
 created: 2026-06-01
-updated: 2026-12-17
+updated: 2026-12-23
 category: technical
 ---
 

@@ -187,9 +187,10 @@ def test_wildcard_keyword_does_not_match_without_prefix():
 
 # MARK: vendors (affected products)
 
-# The feed's `vendors` are ecosystem-level names such as "python", "nodejs",
-# "docker", "github". `vendor_keywords` match only there, so a name such as
-# "github" does not hit every github.com URL in `refs`.
+# The feed's `vendors` are CPE vendors, GitHub org names or GHSA package
+# names, such as "python", "nodejs", "docker", "github". `vendor_keywords`
+# match only there, so a name such as "github" does not hit every github.com
+# URL in `refs`.
 _VENDOR_CONFIG = CategoriesConfig.model_validate(
     {
         "stack_keywords": {
@@ -240,6 +241,44 @@ def test_vendor_matches_follow_the_stack_keywords_order():
 def test_matched_keywords_include_vendor_hits():
     row = _row(refs=["https://pypi.org/project/fastapi/"], vendors=["docker"])
     assert matched_keywords(row, _VENDOR_CONFIG) == ["fastapi", "docker"]
+
+
+def test_wildcard_keyword_matches_a_vendor_that_starts_with_it():
+    row = _row(refs=_PLAIN_REFS, vendors=["@typescript-eslint/parser"])
+    assert matched_categories(row, _MINIMAL_CONFIG) == ["typescript"]
+    assert matched_keywords(row, _MINIMAL_CONFIG) == ["@typescript-eslint/*"]
+
+
+def test_keyword_dots_are_literal_in_vendor_matching():
+    """`node.js` must not act as a regex and match `nodexjs`."""
+    config = CategoriesConfig.model_validate(
+        {
+            "stack_keywords": {"typescript": ["node.js"]},
+            "priority_thresholds": {"act_now": 8.0, "this_week": 5.0},
+            "match_strategy": "keyword-in-refs-or-affected-products",
+        }
+    )
+    assert matched_categories(_row(refs=_PLAIN_REFS, vendors=["nodexjs"]), config) == []
+    assert matched_categories(_row(refs=_PLAIN_REFS, vendors=["node.js"]), config) == ["typescript"]
+
+
+def test_slug_only_in_vendor_keywords_follows_the_stack_slugs():
+    config = CategoriesConfig.model_validate(
+        {
+            "stack_keywords": {"python": ["fastapi"]},
+            "vendor_keywords": {"kubernetes": ["kubernetes"]},
+            "priority_thresholds": {"act_now": 8.0, "this_week": 5.0},
+            "match_strategy": "keyword-in-refs-or-affected-products",
+        }
+    )
+    row = _row(refs=["https://pypi.org/project/fastapi/"], vendors=["kubernetes"])
+    assert matched_categories(row, config) == ["python", "kubernetes"]
+
+
+def test_keyword_hit_through_ref_and_vendor_is_listed_once():
+    row = _row(refs=["https://pypi.org/project/fastapi/"], vendors=["fastapi"])
+    assert matched_categories(row, _VENDOR_CONFIG) == ["python"]
+    assert matched_keywords(row, _VENDOR_CONFIG) == ["fastapi"]
 
 
 def test_vendor_keywords_are_optional():
