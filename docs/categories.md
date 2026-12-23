@@ -46,7 +46,11 @@ match_strategy: "keyword-in-refs-or-affected-products"
   category. The feed's `vendors` are CPE vendor names, GitHub
   organisation names taken from refs, or GHSA package names. The defaults
   list `python`, `nodejs`, `docker` and `github`, names that occur often
-  there.
+  there. The `github` vendor labels a row `github-actions`, but it covers
+  GitHub products in general, such as GitHub Enterprise Server, the GitHub
+  MCP Server and the CodeQL CLI, and now and then a project outside GitHub
+  whose vendor the feed took from a github.com link. This is kept on
+  purpose; remove `github` from `vendor_keywords` to drop such rows.
 - `priority_thresholds` — deprecated and ignored: the buckets always use
   the fixed cutoffs Act-Now ≥ 8.0 and This-Week ≥ 5.0 (see
   [`docs/scoring.md`](scoring.md)). A file that still sets it loads, and
