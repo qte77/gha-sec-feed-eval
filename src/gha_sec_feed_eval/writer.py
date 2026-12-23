@@ -150,8 +150,11 @@ def _advisory_cell(row_id: str) -> str:
 def _vendor_span(name: str) -> str:
     """Show one `vendors` entry as a code span, cut to `_MAX_VENDOR_LENGTH`.
 
-    The cut mark sits outside the span, so it does not read as part of the name.
+    Surrounding whitespace is dropped and the length is counted before
+    escaping. The cut mark sits outside the span, so it does not read as
+    part of the name.
     """
+    name = name.strip()
     mark = "…" if len(name) > _MAX_VENDOR_LENGTH else ""
     return f"`{visible(name[:_MAX_VENDOR_LENGTH], also='`|' + chr(92))}`{mark}"
 

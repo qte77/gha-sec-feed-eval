@@ -581,8 +581,10 @@ def test_report_md_cuts_a_long_vendors_entry_and_keeps_it_whole_in_meta(tmp_path
     assert meta["malware"][0]["vendors"] == [long_name, "short"]
 
 
-def test_report_md_shows_a_vendors_entry_of_exactly_64_characters_whole(tmp_path):
-    _, report = _write_with_malware([_malware(vendors=["c" * 64])], tmp_path)
+@pytest.mark.parametrize("name", ["c" * 64, " " * 70 + "c" * 64 + " "], ids=["plain", "padded"])
+def test_report_md_shows_a_vendors_entry_of_exactly_64_characters_whole(name, tmp_path):
+    """Surrounding whitespace does not count toward the cut and is not shown."""
+    _, report = _write_with_malware([_malware(vendors=[name])], tmp_path)
     cell = "`" + "c" * 64 + "`"
     assert any(f"| {cell} | 2026-12-20 |" in line for line in _malware_section(report).splitlines())
 
