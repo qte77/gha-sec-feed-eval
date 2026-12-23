@@ -95,21 +95,43 @@ def test_load_categories_refuses_priority_thresholds_without_its_value(tmp_path)
 
 
 @pytest.mark.parametrize(
-    ("content", "reason"),
+    ("content", "message"),
     [
-        (b"stack_keywords: [unclosed\n", "not valid YAML at line"),
-        (b"- python\n- pip\n", "model_type"),
-        (b"", "model_type"),
-        (b"stack_keywords:\n  python: [pip]\n", "match_strategy"),
+        (b"a: 1\nb: c: d\n", "not valid YAML at line 2, column 5"),
+        (b"- python\n- pip\n", "top level (model_type)"),
+        (b"", "top level (model_type)"),
+        (b"stack_keywords:\n  python: [pip]\n", "match_strategy (missing)"),
         (b"\xff\xfe not text\n", "not valid UTF-8"),
+        (b"stack_keywords: {}\nwhen: 2026-13-45\n", "not valid YAML"),
+        (b"stack_keywords: !!int secret-abc\n", "not valid YAML"),
+        (b"stack_keywords: !!bool secret-abc\n", "not valid YAML"),
+        (b"stack_keywords: " + b"[" * 5000 + b"]" * 5000 + b"\n", "not valid YAML"),
     ],
-    ids=["bad-yaml", "a-list", "empty", "missing-field", "not-utf8"],
+    ids=[
+        "bad-yaml",
+        "a-list",
+        "empty",
+        "missing-field",
+        "not-utf8",
+        "bad-date",
+        "bad-int-tag",
+        "bad-bool-tag",
+        "too-deep",
+    ],
 )
-def test_load_categories_refuses_an_unusable_file(tmp_path, content, reason):
+def test_load_categories_refuses_an_unusable_file(tmp_path, content, message):
+    """Every unusable file gives the same error type, with a message that names
+    the cause and the YAML position but never a value from the file."""
     yaml_path = tmp_path / "categories.yaml"
     yaml_path.write_bytes(content)
-    with pytest.raises(CategoriesError, match=reason):
+    with pytest.raises(CategoriesError) as info:
         load_categories(yaml_path)
+    assert str(info.value) == message
+
+
+def test_load_categories_refuses_a_path_it_cannot_read(tmp_path):
+    with pytest.raises(CategoriesError, match=r"^cannot be read \("):
+        load_categories(tmp_path)
 
 
 def test_load_categories_loads_shipped_defaults():

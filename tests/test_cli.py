@@ -254,8 +254,9 @@ def test_main_returns_0_on_success(monkeypatch, tmp_path):
         ("priority_thresholds: {act_now: 8.0, this_week: 5.0}\n", "priority_thresholds"),
         ("priority_thresholds: null\n", "priority_thresholds"),
         ("match_strategy: [unclosed\n", "not valid YAML"),
+        ("when: !!int secret-abc\n", "not valid YAML"),
     ],
-    ids=["thresholds", "thresholds-null", "bad-yaml"],
+    ids=["thresholds", "thresholds-null", "bad-yaml", "bad-int-tag"],
 )
 def test_main_refuses_a_bad_categories_file_with_one_line_and_exit_2(
     extra, reason, monkeypatch, tmp_path, capsys

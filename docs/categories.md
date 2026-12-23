@@ -60,10 +60,11 @@ Any other key is refused. That includes `priority_thresholds`, which
 v0.2.0 still accepted with a warning and ignored: the buckets always use
 the fixed cutoffs in [`docs/scoring.md`](scoring.md). v0.1.0 requires it.
 
-A file that is not UTF-8 text, not valid YAML or not a valid config stops
-the run before any output, with one line `error: categories file is not
-usable: …` and exit code 2. The line names the YAML position or the failing
-keys and error types, never their values.
+A file that cannot be read, is not UTF-8 text, is not valid YAML or is not a
+valid config stops the run before any output, with one line `error:
+categories file is not usable: …` and exit code 2. The line names the cause:
+for a syntax error the YAML position, for an invalid config the failing keys
+and error types. It never shows a value from the file.
 
 ## How filtering works
 

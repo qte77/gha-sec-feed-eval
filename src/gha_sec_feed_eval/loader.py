@@ -68,7 +68,8 @@ def describe_validation_error(exc: ValidationError) -> str:
     """
     errors = exc.errors(include_input=False, include_url=False)
     parts = [
-        ".".join(str(part)[:40] for part in err["loc"]) + f" ({err['type']})" for err in errors[:3]
+        (".".join(str(part)[:40] for part in err["loc"]) or "top level") + f" ({err['type']})"
+        for err in errors[:3]
     ]
     more = f", and {len(errors) - 3} more" if len(errors) > 3 else ""
     return ", ".join(parts) + more

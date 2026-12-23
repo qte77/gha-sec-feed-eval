@@ -51,13 +51,18 @@ class CategoriesError(ValueError):
 def load_categories(path: str | Path) -> CategoriesConfig:
     """Read a YAML file and parse into `CategoriesConfig`.
 
-    Raises `CategoriesError` naming the cause; a missing file still raises
-    `FileNotFoundError`.
+    Raises `CategoriesError` naming the cause but no value from the file; a
+    missing file still raises `FileNotFoundError`.
     """
     try:
         text = Path(path).read_text(encoding="utf-8")
+    except FileNotFoundError:
+        raise
     except UnicodeDecodeError as exc:
         msg = "not valid UTF-8"
+        raise CategoriesError(msg) from exc
+    except OSError as exc:
+        msg = f"cannot be read ({exc.strerror})"
         raise CategoriesError(msg) from exc
     try:
         data = yaml.safe_load(text)
@@ -65,6 +70,11 @@ def load_categories(path: str | Path) -> CategoriesConfig:
         mark = getattr(exc, "problem_mark", None)
         where = f" at line {mark.line + 1}, column {mark.column + 1}" if mark else ""
         msg = f"not valid YAML{where}"
+        raise CategoriesError(msg) from exc
+    except Exception as exc:
+        # PyYAML's constructors raise plain errors for values such as a bad date,
+        # a bad !!int or too deep nesting; their text can quote the value.
+        msg = "not valid YAML"
         raise CategoriesError(msg) from exc
     try:
         return CategoriesConfig.model_validate(data)
