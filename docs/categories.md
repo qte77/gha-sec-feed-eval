@@ -53,13 +53,17 @@ match_strategy: "keyword-in-refs-or-affected-products"
   purpose. Removing `github` from `vendor_keywords` drops this vendor
   match only: a row that also matches another keyword, a `github-actions`
   stack keyword included, stays in the output under that category.
-- `priority_thresholds` — deprecated and ignored: the buckets always use
-  the fixed cutoffs Act-Now ≥ 8.0 and This-Week ≥ 5.0 (see
-  [`docs/scoring.md`](scoring.md)). A file that still sets it loads, and
-  the run prints a warning; a later release will reject it. v0.1.0
-  still requires the field, so a file without it fails there.
 - `match_strategy` — currently only `keyword-in-refs-or-affected-products`
   is supported. "Affected products" are the feed's `vendors`.
+
+Any other key is refused. That includes `priority_thresholds`, which
+v0.2.0 still accepted with a warning and ignored: the buckets always use
+the fixed cutoffs in [`docs/scoring.md`](scoring.md). v0.1.0 requires it.
+
+A file that is not UTF-8 text, not valid YAML or not a valid config stops
+the run before any output, with one line `error: categories file is not
+usable: …` and exit code 2. The line names the YAML position or the failing
+keys and error types, never their values.
 
 ## How filtering works
 
