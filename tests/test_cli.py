@@ -316,6 +316,8 @@ def _raise_fetch_error(*_args):
         (_feed_then(lambda: b"\xff"), "non-JSON"),
         (_feed_then(lambda: b"[]"), "not a JSON object"),
         (_feed_then(lambda: b'{"status": "OK", "data": ["0.5"]}'), "epss field"),
+        (_feed_then(lambda: b'{"status": "OK", "data": [{"epss": "nan"}]}'), "from 0 to 1"),
+        (_feed_then(lambda: b'{"status": "OK", "data": [{"epss": "2"}]}'), "from 0 to 1"),
     ],
     ids=[
         "feed",
@@ -326,6 +328,8 @@ def _raise_fetch_error(*_args):
         "epss-not-utf8",
         "epss-not-an-object",
         "epss-entry-not-an-object",
+        "epss-nan",
+        "epss-out-of-range",
     ],
 )
 def test_main_reports_bad_download_and_returns_2(fetcher, reason, monkeypatch, tmp_path, capsys):

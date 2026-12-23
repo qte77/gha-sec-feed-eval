@@ -2,7 +2,7 @@
 title: Consumer integration guide
 purpose: How a consumer wires the reusable eval.yaml workflow into its own scheduled workflow and consumes the C2 output.
 created: 2026-06-01
-updated: 2026-12-17
+updated: 2026-12-23
 category: technical
 ---
 
@@ -120,6 +120,9 @@ don't pass a secret in `feed_url`. A token in the path would show everywhere.
   no new lookup starts after that, and the run stops with an error and exit
   code 2, writing no output. A lookup already running can take longer, since
   its 30 s timeout applies to each read, not to the whole request.
+- An EPSS lookup that fails, an answer that cannot be read, or a score that
+  is not a number from 0 to 1 stops the run with an error naming the cause
+  and exit code 2, writing no output.
 - The eval job stops after 10 minutes.
 
 ## Compatibility
