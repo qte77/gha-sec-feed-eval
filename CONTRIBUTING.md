@@ -91,6 +91,8 @@ A fragment file looks like:
    its `pull_request` runs in an approval-required state: open the release PR
    and select **Approve workflows to run** in the merge box
    ([events that trigger workflows](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request)).
+   The PR has one commit, so the squash subject defaults to its
+   `Bump version: X -> Y`; set it to `chore(release): vX.Y.Z` when merging.
    `tag-release.yaml` triggers on push-to-`main` paths:`pyproject.toml`,
    diffs the version line, creates the annotated `v{new}` tag against
    the main commit via `POST /repos/.../git/tags`.
