@@ -87,7 +87,8 @@ See [`docs/consumer-guide.md`](consumer-guide.md) for the
 `workflow_call` integration pattern. Load-bearing details:
 
 - `eval_ref: required: true` self-checkout — caller pins the same SHA they
-  invoke the reusable at (do NOT derive from `github.workflow_ref`).
+  invoke the reusable at (do NOT derive from `github.workflow_ref`). The job stops when the
+  checked-out commit differs from `job.workflow_sha`.
 - Output values written to `${output_dir}/.workflow_outputs` then
   `cat >> $GITHUB_OUTPUT` in a final step (works across reusable boundaries).
 - `permissions: {}` at workflow scope; `contents: read` on the eval job.

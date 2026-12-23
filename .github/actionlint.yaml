@@ -1,0 +1,10 @@
+---
+# Upstream actionlint 1.7.12 (its newest release), when run locally, does not know the job.workflow_*
+# contexts that GitHub documents
+# (https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#job-context).
+# CI's reviewdog action bundles a different actionlint build that already knows them, so this file
+# matters only for local upstream runs. Drop it when upstream knows them.
+paths:
+  .github/workflows/eval.yaml:
+    ignore:
+      - 'property "workflow_sha" is not defined in object type'
