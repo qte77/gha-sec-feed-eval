@@ -125,6 +125,6 @@ Since C2 2.2.0 the eval lists rows with `source` `ghsa-malware` (C1 1.5.0) apart
 - copied as parsed into the `malware` list of `priority-meta.json` (an optional field the row leaves out appears with its default);
 - not filtered by `categories/*.yaml`, not scored, and given no EPSS lookup;
 - never in `priority.jsonl`, and not counted in `total`, `by_category` or `by_source`;
-- shown in the REPORT.md section Malware advisories, newest first, at most 50 rows, with each non-blank `vendors` entry as code (made visible as for ids above) and the publication date.
+- shown in the REPORT.md section Malware advisories, newest first, at most 50 rows, with the first 5 non-blank `vendors` entries as code (made visible as for ids above; an entry over 64 characters is cut, marked `…`) followed by "and N more" for the rest, and the publication date. The `malware` list keeps every entry whole.
 
 The advisory link is built from the id, and only for an id in GitHub's GHSA format (`https://github.com/advisories/<id>`). Links in `refs` are not shown; any other id is plain text, as in the buckets.
