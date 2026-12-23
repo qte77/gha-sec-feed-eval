@@ -31,9 +31,10 @@ from gha_sec_feed_eval.models import FeedRow
 # -- helpers ----------------------------------------------------------------
 
 
-def _row(refs: list[str]) -> FeedRow:
+def _row(refs: list[str], vendors: list[str] | None = None) -> FeedRow:
     return FeedRow.model_validate(
         {
+            "vendors": vendors or [],
             "id": "CVE-2026-12345",
             "source": "nvd",
             "published": "2026-05-31T00:00:00Z",
@@ -182,6 +183,88 @@ def test_wildcard_keyword_does_not_match_without_prefix():
     """A URL without the wildcard's prefix substring does NOT match."""
     row = _row(refs=["https://example.com/unrelated/path"])
     assert matched_categories(row, _MINIMAL_CONFIG) == []
+
+
+# MARK: vendors (affected products)
+
+# The feed's `vendors` are ecosystem-level names such as "python", "nodejs",
+# "docker", "github". `vendor_keywords` match only there, so a name such as
+# "github" does not hit every github.com URL in `refs`.
+_VENDOR_CONFIG = CategoriesConfig.model_validate(
+    {
+        "stack_keywords": {
+            "python": ["fastapi", "uv"],
+            "go": ["go"],
+            "docker": ["dockerfile"],
+            "github-actions": ["actions/checkout"],
+        },
+        "vendor_keywords": {
+            "docker": ["docker"],
+            "github-actions": ["github"],
+            "python": ["python"],
+        },
+        "priority_thresholds": {"act_now": 8.0, "this_week": 5.0},
+        "match_strategy": "keyword-in-refs-or-affected-products",
+    }
+)
+_PLAIN_REFS = ["https://www.cve.org/CVERecord?id=CVE-2026-12345"]  # no keyword inside
+
+
+def test_stack_keyword_matches_a_vendor_as_a_whole_word():
+    row = _row(refs=_PLAIN_REFS, vendors=["FastAPI"])
+    assert matched_categories(row, _VENDOR_CONFIG) == ["python"]
+
+
+def test_short_keyword_does_not_match_inside_a_longer_vendor_name():
+    """`uv` must not match `uvicorn`, nor `go` match `google`."""
+    row = _row(refs=_PLAIN_REFS, vendors=["uvicorn", "google"])
+    assert matched_categories(row, _VENDOR_CONFIG) == []
+
+
+def test_vendor_name_matches_between_separators():
+    row = _row(refs=_PLAIN_REFS, vendors=["Python Software Foundation", "docker-inc"])
+    assert matched_categories(row, _VENDOR_CONFIG) == ["python", "docker"]
+
+
+def test_vendor_keywords_do_not_match_refs():
+    """`github` in vendor_keywords must not label every github.com URL."""
+    row = _row(refs=["https://github.com/example/project/security/advisories/1"])
+    assert matched_categories(row, _VENDOR_CONFIG) == []
+
+
+def test_vendor_matches_follow_the_stack_keywords_order():
+    row = _row(refs=_PLAIN_REFS, vendors=["github", "docker", "python"])
+    assert matched_categories(row, _VENDOR_CONFIG) == ["python", "docker", "github-actions"]
+
+
+def test_matched_keywords_include_vendor_hits():
+    row = _row(refs=["https://pypi.org/project/fastapi/"], vendors=["docker"])
+    assert matched_keywords(row, _VENDOR_CONFIG) == ["fastapi", "docker"]
+
+
+def test_vendor_keywords_are_optional():
+    assert _MINIMAL_CONFIG.vendor_keywords == {}
+
+
+@pytest.mark.parametrize(
+    ("vendor", "slug"),
+    [
+        ("python", "python"),
+        ("nodejs", "typescript"),
+        ("docker", "docker"),
+        ("github", "github-actions"),
+    ],
+)
+def test_shipped_defaults_match_the_feed_vendor_names(vendor: str, slug: str):
+    config = load_categories("categories/default.yaml")
+    row = _row(refs=_PLAIN_REFS, vendors=[vendor])
+    assert matched_categories(row, config) == [slug]
+
+
+def test_shipped_defaults_do_not_label_github_urls_as_github_actions():
+    config = load_categories("categories/default.yaml")
+    row = _row(refs=["https://github.com/example/project/security/advisories/1"])
+    assert matched_categories(row, config) == []
 
 
 # MARK: matched_keywords — specific triggering keywords
