@@ -173,7 +173,7 @@ def test_priority_meta_has_exactly_the_documented_fields(tmp_path):
         last_run=_NOW,
     )
     meta = json.loads((tmp_path / "priority-meta.json").read_text(encoding="utf-8"))
-    assert meta["schema_version"] == "2.0.0"
+    assert meta["schema_version"] == "2.1.0"
     assert set(meta) == {
         "schema_version",
         "accepted_c1_schema_versions",

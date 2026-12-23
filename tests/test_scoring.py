@@ -9,7 +9,7 @@ Component sums (each capped at +2.0):
 * KEV +2.0
 * Active exploit +2.0 (heuristic on kev, source + refs)
 * EPSS up to +2.0  (= epss * 2.0)
-* Recency up to +2.0  (= max(0, 2 - (days_old / 7) * 2))
+* Recency up to +2.0  (= min(2, max(0, 2 - (days_old / 7) * 2)))
 * CVSS >= 9.0 +2.0
 
 Final score = min(sum, 10.0), rounded to 2 decimals. Bucketing:
@@ -131,19 +131,31 @@ def test_recency_decays_linearly_over_7_days_then_floors(days_old: int, expected
     assert priority_score(row, now=NOW) == pytest.approx(expected_recency, abs=0.01)
 
 
-def test_future_published_treated_as_fresh():
-    """Negative days_old (published in the future, e.g. clock skew) still
-    returns the max recency bump rather than a meaningless negative."""
-    future = NOW + timedelta(days=2)
-    row = _row(published=future.isoformat(), kev=False, epss=0.0, cvss=0.0)
-    # The recency component is `max(0, 2 - (days_old / 7) * 2)`. With a
-    # negative days_old, `(days_old / 7) * 2` is negative, so the inner
-    # expression > 2 — but the caller must NOT clamp the recency
-    # component to a max of 2 (the score itself is clamped to 10).
-    # Pinning behaviour here: future timestamps score >= the same row
-    # published today, never less.
+@pytest.mark.parametrize(
+    "ahead",
+    [timedelta(seconds=1), timedelta(days=2), timedelta(days=30)],
+)
+def test_future_published_scores_like_today(ahead: timedelta):
+    """A row dated in the future (clock skew, bad data) gets the same
+    recency bump as a row published now: at most 2.0, never more (#66).
+    One second ahead guards the `.days` floor, which gives -1 there."""
+    row = _row(published=(NOW + ahead).isoformat(), kev=False, epss=0.0, cvss=0.0)
     today_row = _row(published=NOW.isoformat(), kev=False, epss=0.0, cvss=0.0)
-    assert priority_score(row, now=NOW) >= priority_score(today_row, now=NOW)
+    assert priority_score(row, now=NOW) == priority_score(today_row, now=NOW) == 2.0
+
+
+def test_future_dated_row_does_not_reach_act_now():
+    """The #66 example: 30 days ahead, CVSS 5, no KEV, EPSS 0 used to score
+    10.0 and land in act_now; capped, it scores 2.0 and stays in monitor."""
+    row = _row(
+        published=(NOW + timedelta(days=30)).isoformat(),
+        kev=False,
+        epss=0.0,
+        cvss=5.0,
+    )
+    score = priority_score(row, now=NOW)
+    assert score == 2.0
+    assert priority_category(score) is PriorityCategory.monitor
 
 
 # MARK: capping + rounding

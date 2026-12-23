@@ -58,8 +58,10 @@ def has_active_exploit(row: FeedRow) -> bool:
 
 
 def _recency_component(row: FeedRow, now: datetime) -> float:
+    """0 to 2: full at 0 days, linear to 0 at 7; future dates count as today."""
     days_old = (now - row.published).days
-    return _RECENCY_MAX - (days_old / _RECENCY_WINDOW_DAYS) * _RECENCY_MAX
+    linear = _RECENCY_MAX - (days_old / _RECENCY_WINDOW_DAYS) * _RECENCY_MAX
+    return min(_RECENCY_MAX, max(0.0, linear))
 
 
 def priority_score(row: FeedRow, now: datetime | None = None) -> float:
@@ -72,7 +74,7 @@ def priority_score(row: FeedRow, now: datetime | None = None) -> float:
         score += _ACTIVE_EXPLOIT_BUMP
     if row.epss is not None:
         score += row.epss * _EPSS_WEIGHT
-    score += max(0.0, _recency_component(row, when))
+    score += _recency_component(row, when)
     if row.cvss is not None and row.cvss >= _CVSS_CRITICAL_THRESHOLD:
         score += _CVSS_CRITICAL_BUMP
     return round(min(score, _SCORE_CAP), 2)

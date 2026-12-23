@@ -2,7 +2,7 @@
 title: Priority scoring formula
 purpose: Locked 0–10 priority score and act_now/this_week/monitor bucketing, with cve-sentry attribution.
 created: 2026-06-01
-updated: 2026-12-17
+updated: 2026-12-23
 category: technical
 ---
 
@@ -21,7 +21,7 @@ def priority_score(row: FeedRow) -> float:
     if row.epss is not None:
         score += row.epss * 2.0
     days_old = (now() - row.published).days
-    score += max(0.0, 2.0 - (days_old / 7.0) * 2.0)
+    score += min(2.0, max(0.0, 2.0 - (days_old / 7.0) * 2.0))
     if row.cvss is not None and row.cvss >= 9.0:
         score += 2.0
     return round(min(score, 10.0), 2)
@@ -42,8 +42,12 @@ def priority_category(score: float) -> str:
 | CISA KEV | +2.0 | Listed in Known Exploited Vulnerabilities |
 | Active exploit | +2.0 | KEV listing, or public PoC / Metasploit / Exploit-DB indicators in `refs` |
 | EPSS | up to +2.0 | `epss_score × 2.0` — probabilistic exploit forecast |
-| Recency | up to +2.0 | `max(0, 2.0 − (days_old / 7) × 2.0)` |
+| Recency | up to +2.0 | `min(2.0, max(0, 2.0 − (days_old / 7) × 2.0))` |
 | CVSS ≥ 9.0 | +2.0 | Critical-severity bump |
+
+A row dated in the future gets the same recency points as a row published
+today. Before C2 2.1.0 it got more than 2.0, so a future-dated row could
+reach Act-Now on recency alone.
 
 Categories from total:
 
