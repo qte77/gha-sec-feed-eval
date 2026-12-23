@@ -2,7 +2,7 @@
 title: Contracts (C1 input + C2 output)
 purpose: Authoritative schemas for the C1 feed we consume and the C2 output we emit. Lists the accepted C1 versions and the emitted C2 version.
 created: 2026-06-01
-updated: 2026-12-17
+updated: 2026-12-23
 category: technical
 ---
 
@@ -43,10 +43,10 @@ category: technical
 | `cwes` | string[] | **1.1.0** | CWE-prefixed weakness identifiers. Default `[]`. |
 | `description` | string | **1.1.0** | English free text. Default `""`. |
 | `vendors` | string[] | **1.2.0** | CPE-derived vendor identifiers (lowercased). Default `[]`. |
-| `keywords_matched` | string[] | **1.2.0** | Subset of producer's `settings.keywords` that matched `id + description`. Per-producer-run semantic. Default `[]`. **Distinct from C2's `matched_keywords`**, which reflects eval's `stack_keywords` vs `refs`. |
+| `keywords_matched` | string[] | **1.2.0** | Subset of producer's `settings.keywords` that matched `id + description`. Per-producer-run semantic. Default `[]`. **Distinct from C2's `matched_keywords`**, which reflects eval's category keywords vs `refs` and `vendors`. |
 | `schema_version` | string | 1.0.0 | One of `SUPPORTED_C1_SCHEMA_VERSIONS`. |
 
-> **Naming distinction:** C1 `keywords_matched` (producer-side, `settings.keywords` vs `id + description`) ≠ C2 `matched_keywords` (eval-side, `stack_keywords` vs `refs`). The collision was deliberately avoided by keeping the two names distinct.
+> **Naming distinction:** C1 `keywords_matched` (producer-side, `settings.keywords` vs `id + description`) ≠ C2 `matched_keywords` (eval-side, category keywords vs `refs` and `vendors`). The collision was deliberately avoided by keeping the two names distinct.
 
 ## C2 — Output (emitted to `data/priority.jsonl`)
 
@@ -84,7 +84,7 @@ category: technical
 | `attack_techniques` | string[] | MITRE ATT&CK IDs (e.g., `T1190`). Empty if no mapping. |
 | `d3fend_countermeasures` | string[] | MITRE D3FEND IDs. Empty if no mapping. |
 | `matched_categories` | string[] | Ecosystem slugs from `categories/default.yaml` that matched |
-| `matched_keywords` | string[] | The specific stack_keywords that matched any of `refs` (audit trail for `matched_categories`). Default `[]`. **Added in C2 1.1.0.** |
+| `matched_keywords` | string[] | The specific `stack_keywords` or `vendor_keywords` that matched the row's `refs` or `vendors` (audit trail for `matched_categories`). Default `[]`. **Added in C2 1.1.0.** |
 
 ## Sibling — `data/priority-meta.json`
 
