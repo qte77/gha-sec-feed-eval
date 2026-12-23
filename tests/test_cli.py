@@ -312,6 +312,29 @@ def test_main_reports_bad_download_and_returns_2(fetcher, reason, monkeypatch, t
     assert list(tmp_path.iterdir()) == []
 
 
+def test_main_stops_when_epss_lookups_exceed_the_time_budget(monkeypatch, tmp_path, capsys):
+    """EPSS lookups have a total time budget (#76); past it the run ends with
+    one clear line and exit code 2, and writes nothing."""
+    monkeypatch.setattr("gha_sec_feed_eval.cli._EPSS_LOOKUP_BUDGET_S", 0)
+    monkeypatch.setattr(
+        "gha_sec_feed_eval.cli.http_get",
+        _feed_then(lambda: b'{"status": "OK", "data": []}'),
+    )
+    monkeypatch.delenv("GSFE_OFFLINE", raising=False)
+    rc = main(["--output-dir", str(tmp_path)])
+    assert rc == 2
+    err = capsys.readouterr().err
+    assert err.startswith("error: ")
+    assert "EPSS lookups" in err
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_epss_lookup_budget_is_five_minutes():
+    from gha_sec_feed_eval import cli
+
+    assert cli._EPSS_LOOKUP_BUDGET_S == 300
+
+
 def _feed_with_schema_version(version: str) -> bytes:
     return json.dumps({"schema_version": version}).encode("utf-8")
 

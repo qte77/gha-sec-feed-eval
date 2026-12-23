@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 from typing import TYPE_CHECKING
 from urllib.parse import quote
 
@@ -68,11 +69,19 @@ def resolve_epss(
     row: FeedRow,
     *,
     http_get: Callable[[str], bytes],
+    deadline: float | None = None,
 ) -> float | None:
-    """Return the EPSS score to use for `row` (preserves None for missing)."""
+    """Return the EPSS score to use for `row` (preserves None for missing).
+
+    `deadline` is a `time.monotonic()` value; once it has passed, a row that
+    needs a request raises `EpssFetchError` instead of starting one.
+    """
     if row.epss is not None:
         return row.epss
     if _offline_mode_enabled():
         return None
+    if deadline is not None and time.monotonic() >= deadline:
+        msg = "EPSS lookups took longer than their time budget; stopping"
+        raise EpssFetchError(msg)
     body = http_get(_build_url(row.id))
     return _parse_score(body)

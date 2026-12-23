@@ -32,7 +32,7 @@ category: technical
 
 | Field | Type | Since | Notes |
 |---|---|---|---|
-| `id` | string | 1.0.0 | CVE / IOC identifier; a `ghsa` row without a CVE carries its GHSA id |
+| `id` | string | 1.0.0 | CVE / IOC identifier; a `ghsa` row without a CVE carries its GHSA id. At most 200 characters; the evaluator rejects a longer one. |
 | `source` | enum | 1.0.0 | `nvd`, `cisa-kev`, `epss`, `ghsa`, `osv`, `redhat`, `ubuntu`, `urlhaus`, `threatfox`, `malwarebazaar`, `msrc`. The feed has `ghsa` rows since 1.3.0 and `msrc` rows since 1.4.0. |
 | `published` | string | 1.0.0 | ISO-8601 with `Z` suffix |
 | `severity` | enum | 1.0.0 | `critical`, `high`, `medium`, `low`, `unknown` (lowercase) |

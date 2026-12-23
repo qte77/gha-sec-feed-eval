@@ -84,6 +84,17 @@ def test_meta_example_round_trips_through_json():
 # MARK: strict mode (no coercion, no extras)
 
 
+def test_feedrow_accepts_an_id_of_200_characters():
+    row = FeedRow.model_validate({**C1_EXAMPLE, "id": "A" * 200})
+    assert len(row.id) == 200
+
+
+def test_feedrow_rejects_an_id_over_200_characters():
+    """A very long id would blow up REPORT.md (#76)."""
+    with pytest.raises(ValidationError):
+        FeedRow.model_validate({**C1_EXAMPLE, "id": "A" * 201})
+
+
 def test_feedrow_rejects_unknown_field():
     """Strict mode: forbids fields not in the schema."""
     payload = {**C1_EXAMPLE, "unexpected_field": "value"}

@@ -69,12 +69,16 @@ Epss = Annotated[StrictFloat, Field(ge=0.0, le=1.0)]
 PriorityScore = Annotated[StrictFloat, Field(ge=0.0, le=10.0)]
 
 
+# A longer id would only bloat REPORT.md; real CVE and GHSA ids are far shorter (#76).
+MAX_ID_LENGTH = 200
+
+
 class FeedRow(BaseModel):
     """C1 — one row from `gha-sec-feed`'s feed.jsonl. See `docs/contracts.md`."""
 
     model_config = _STRICT
 
-    id: StrictStr
+    id: Annotated[StrictStr, Field(max_length=MAX_ID_LENGTH)]
     source: Source
     published: AwareDatetime
     severity: Severity

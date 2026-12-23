@@ -18,6 +18,7 @@ Phase 2b — module 8.
 from __future__ import annotations
 
 import json
+import time
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
@@ -121,6 +122,40 @@ def test_resolve_epss_fetches_when_missing(monkeypatch):
     parsed = urlparse(captured[0])
     assert parsed.hostname == "api.first.org"
     assert "CVE-2026-12345" in (parsed.query or "")
+
+
+def test_resolve_epss_stops_once_the_lookup_deadline_has_passed(monkeypatch):
+    """After the time budget for lookups is spent, no further request is made."""
+    monkeypatch.delenv("GSFE_OFFLINE", raising=False)
+    captured: list[str] = []
+
+    def _stub_get(url):
+        captured.append(url)
+        return _fixture_response(score=0.87)
+
+    with pytest.raises(EpssFetchError, match="EPSS lookups"):
+        resolve_epss(_row(epss=None), http_get=_stub_get, deadline=time.monotonic() - 1)
+    assert captured == []
+
+
+def test_resolve_epss_fetches_before_the_deadline(monkeypatch):
+    monkeypatch.delenv("GSFE_OFFLINE", raising=False)
+    score = resolve_epss(
+        _row(epss=None),
+        http_get=lambda _url: _fixture_response(score=0.87),
+        deadline=time.monotonic() + 60,
+    )
+    assert score == 0.87
+
+
+def test_resolve_epss_needs_no_time_budget_when_the_row_has_a_score():
+    """A row that carries its own EPSS makes no request, so a spent budget
+    does not matter."""
+    assert resolve_epss(_row(epss=0.5), http_get=_unused_get, deadline=0.0) == 0.5
+
+
+def _unused_get(_url: str) -> bytes:
+    raise AssertionError("no request expected")
 
 
 def test_resolve_epss_uses_https(monkeypatch):
