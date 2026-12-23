@@ -26,7 +26,7 @@ from gha_sec_feed_eval.filter import load_categories, matched_categories, matche
 from gha_sec_feed_eval.http_client import HttpClientError, display_url
 from gha_sec_feed_eval.http_client import get as http_get
 from gha_sec_feed_eval.loader import LoaderError, parse_feed
-from gha_sec_feed_eval.models import FeedRow, PriorityRow
+from gha_sec_feed_eval.models import FeedRow, PriorityRow, Source
 from gha_sec_feed_eval.scoring import priority_category, priority_score
 from gha_sec_feed_eval.text import visible
 from gha_sec_feed_eval.writer import write_outputs
@@ -101,7 +101,11 @@ def run(
     now = datetime.now(UTC)
     epss_deadline = time.monotonic() + EPSS_LOOKUP_BUDGET_S
     output: list[PriorityRow] = []
+    malware: list[FeedRow] = []
     for row in rows:
+        if row.source is Source.ghsa_malware:
+            malware.append(row)
+            continue
         matches = matched_categories(row, categories)
         if not matches:
             continue
@@ -125,6 +129,7 @@ def run(
         input_source=input_source,
         categories_used=str(settings.categories_file),
         last_run=now,
+        malware=malware,
     )
 
 

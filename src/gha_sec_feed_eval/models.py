@@ -16,10 +16,18 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StrictBool, St
 # C1 schema versions the eval accepts. Producer's 1.1.0 adds `cwes` + `description`
 # additively (gha-sec-feed/docs/SOURCES.md §"Schema + filter capability"); 1.2.0 adds
 # `vendors` + `keywords_matched` additively (§"Schema 1.2.0"); 1.3.0 and 1.4.0 add only
-# a `source` value each (`ghsa`, `msrc`). Loader gates on this set;
+# a `source` value each (`ghsa`, `msrc`), and so does 1.5.0 (`ghsa-malware`).
+# Loader gates on this set;
 # FeedRow.schema_version stays unconstrained so the validation error surfaces at the
 # loader boundary, not as a pydantic Literal-mismatch.
-SUPPORTED_C1_SCHEMA_VERSIONS: tuple[str, ...] = ("1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0")
+SUPPORTED_C1_SCHEMA_VERSIONS: tuple[str, ...] = (
+    "1.0.0",
+    "1.1.0",
+    "1.2.0",
+    "1.3.0",
+    "1.4.0",
+    "1.5.0",
+)
 
 # We deliberately do NOT enable `strict=True` at model scope because it
 # would reject ISO-8601 strings → datetime and string-value → enum
@@ -44,6 +52,7 @@ class Source(StrEnum):
     threatfox = "threatfox"
     malwarebazaar = "malwarebazaar"
     msrc = "msrc"
+    ghsa_malware = "ghsa-malware"
 
 
 class Severity(StrEnum):
@@ -111,7 +120,7 @@ class Meta(BaseModel):
 
     model_config = _STRICT
 
-    schema_version: Literal["2.1.0"]
+    schema_version: Literal["2.2.0"]
     accepted_c1_schema_versions: list[StrictStr] = Field(
         default_factory=lambda: list(SUPPORTED_C1_SCHEMA_VERSIONS),
     )
@@ -121,3 +130,6 @@ class Meta(BaseModel):
     by_category: dict[str, int]
     by_source: dict[str, int]
     categories_used: str
+    # Rows with source `ghsa-malware`, as the feed sent them: not scored,
+    # not filtered by category, and not counted in `total` or `by_*`.
+    malware: list[FeedRow] = []

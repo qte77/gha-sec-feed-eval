@@ -17,7 +17,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from gha_sec_feed_eval.models import PriorityRow
+from gha_sec_feed_eval.models import FeedRow, PriorityRow
 from gha_sec_feed_eval.writer import build_meta, write_outputs
 
 _NOW = datetime(2026, 5, 31, 12, 0, tzinfo=UTC)
@@ -159,7 +159,14 @@ def test_priority_meta_is_valid_json_and_loads_as_meta(tmp_path):
     text = (tmp_path / "priority-meta.json").read_text(encoding="utf-8")
     meta = Meta.model_validate_json(text)
     assert meta.total == 5
-    assert meta.accepted_c1_schema_versions == ["1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0"]
+    assert meta.accepted_c1_schema_versions == [
+        "1.0.0",
+        "1.1.0",
+        "1.2.0",
+        "1.3.0",
+        "1.4.0",
+        "1.5.0",
+    ]
 
 
 def test_priority_meta_has_exactly_the_documented_fields(tmp_path):
@@ -173,7 +180,7 @@ def test_priority_meta_has_exactly_the_documented_fields(tmp_path):
         last_run=_NOW,
     )
     meta = json.loads((tmp_path / "priority-meta.json").read_text(encoding="utf-8"))
-    assert meta["schema_version"] == "2.1.0"
+    assert meta["schema_version"] == "2.2.0"
     assert set(meta) == {
         "schema_version",
         "accepted_c1_schema_versions",
@@ -183,6 +190,7 @@ def test_priority_meta_has_exactly_the_documented_fields(tmp_path):
         "by_category",
         "by_source",
         "categories_used",
+        "malware",
     }
 
 
@@ -441,3 +449,141 @@ def test_last_run_defaults_to_utc_now_when_omitted(monkeypatch, tmp_path):
     last_run = datetime.fromisoformat(last_run_str.replace("Z", "+00:00"))
     delta = (datetime.now(UTC) - last_run).total_seconds()
     assert 0 <= delta < 10
+
+
+# MARK: malware advisories (#73)
+
+
+def _malware(
+    row_id: str = "GHSA-2c8c-84w2-j38j",
+    *,
+    vendors: list[str] | None = None,
+    refs: list[str] | None = None,
+    published: str = "2026-12-20T08:00:00Z",
+) -> FeedRow:
+    return FeedRow.model_validate(
+        {
+            "id": row_id,
+            "source": "ghsa-malware",
+            "published": published,
+            "severity": "critical",
+            "cvss": None,
+            "epss": None,
+            "kev": False,
+            "refs": refs if refs is not None else [f"https://github.com/advisories/{row_id}"],
+            "vendors": vendors if vendors is not None else ["evil-pkg"],
+            "schema_version": "1.5.0",
+        }
+    )
+
+
+def _write_with_malware(malware: list[FeedRow], tmp_path, rows=None) -> tuple[dict, str]:
+    write_outputs(
+        _sample_rows() if rows is None else rows,
+        output_dir=tmp_path,
+        input_source="https://example.com/feed.jsonl",
+        categories_used="categories/default.yaml",
+        last_run=_NOW,
+        malware=malware,
+    )
+    meta = json.loads((tmp_path / "priority-meta.json").read_text(encoding="utf-8"))
+    return meta, (tmp_path / "REPORT.md").read_text(encoding="utf-8")
+
+
+def _malware_section(report: str) -> str:
+    return report.split("## Malware advisories")[1].split("\n## ")[0]
+
+
+def test_priority_meta_lists_malware_rows_unchanged_and_counts_scored_rows_only(tmp_path):
+    """Malware rows go into their own `malware` list as the feed sent them.
+    `total`, `by_category` and `by_source` keep counting scored rows only,
+    and `priority.jsonl` holds no malware row."""
+    rows = [_malware("GHSA-2c8c-84w2-j38j"), _malware("GHSA-3f6g-hjm2-9pqr")]
+    meta, _ = _write_with_malware(rows, tmp_path)
+    assert [FeedRow.model_validate(m) for m in meta["malware"]] == rows
+    assert meta["total"] == 5
+    assert meta["by_category"] == {"act_now": 2, "this_week": 1, "monitor": 2}
+    assert meta["by_source"] == {"nvd": 2, "ghsa": 2, "osv": 1}
+    jsonl = (tmp_path / "priority.jsonl").read_text(encoding="utf-8")
+    assert "ghsa-malware" not in jsonl
+
+
+def test_priority_meta_has_an_empty_malware_list_without_malware_rows(tmp_path):
+    meta, report = _write_with_malware([], tmp_path)
+    assert meta["malware"] == []
+    assert "## Malware advisories (0)" in report
+
+
+def test_report_md_lists_malware_advisories_with_link_vendors_and_date(tmp_path):
+    _, report = _write_with_malware(
+        [_malware("GHSA-2c8c-84w2-j38j", vendors=["evil-pkg", "@scope/evil"])], tmp_path
+    )
+    section = _malware_section(report)
+    assert section.startswith(" (1)")
+    assert (
+        "| [GHSA-2c8c-84w2-j38j](https://github.com/advisories/GHSA-2c8c-84w2-j38j)"
+        " | `evil-pkg`, `@scope/evil` | 2026-12-20 |"
+    ) in section.splitlines()
+
+
+@pytest.mark.parametrize(
+    ("row_id", "cell"),
+    [
+        ("GHSA-xxxx-yyyy-zzzz", "GHSA-xxxx-yyyy-zzzz"),
+        ("MAL-2026-1234", "MAL-2026-1234"),
+        ("GHSA-2c8c-84w2-j38j](https://e.com", "`GHSA-2c8c-84w2-j38j](https://e.com`"),
+    ],
+)
+def test_report_md_links_only_a_well_formed_ghsa_id(row_id: str, cell: str, tmp_path):
+    """The advisory link is built from the id, never taken from `refs`, and
+    only for an id in GitHub's GHSA format; any other id is shown as text."""
+    _, report = _write_with_malware([_malware(row_id, refs=["https://evil.example"])], tmp_path)
+    section = _malware_section(report)
+    assert f"| {cell} | `evil-pkg` | 2026-12-20 |" in section.splitlines()
+    assert "evil.example" not in report
+
+
+@pytest.mark.parametrize(
+    ("vendor", "cell"),
+    [
+        ("a|b", r"`a\u{7c}b`"),
+        ("x` <img src=y> `", r"`x\u{60} <img src=y> \u{60}`"),
+        ("p\n# Title", r"`p\u{a}# Title`"),
+    ],
+)
+def test_report_md_shows_vendors_as_plain_text(vendor: str, cell: str, tmp_path):
+    """`vendors` entries come from the feed: each one is a code span, so @names,
+    links and HTML do nothing, and characters that could end the span, the
+    cell or the line are made visible."""
+    _, report = _write_with_malware([_malware(vendors=[vendor])], tmp_path)
+    section = _malware_section(report)
+    assert any(f"| {cell} | 2026-12-20 |" in line for line in section.splitlines())
+
+
+@pytest.mark.parametrize("vendors", [[], ["", "  "]], ids=["none", "blank"])
+def test_report_md_shows_a_dash_for_a_malware_row_without_vendors(vendors, tmp_path):
+    """Blank entries are left out; a row with no other entry shows a dash."""
+    _, report = _write_with_malware([_malware(vendors=vendors)], tmp_path)
+    assert any(
+        line.endswith("| — | 2026-12-20 |") for line in _malware_section(report).splitlines()
+    )
+
+
+def test_report_md_caps_malware_rows_at_50_and_points_to_priority_meta(tmp_path):
+    rows = [_malware(f"MAL-2026-{i:04d}") for i in range(60)]
+    _, report = _write_with_malware(rows, tmp_path)
+    section = _malware_section(report)
+    assert section.startswith(" (60)")
+    assert sum(f"MAL-2026-{i:04d} |" in section for i in range(60)) == 50
+    assert "priority-meta.json" in section
+
+
+def test_report_md_lists_malware_advisories_newest_first(tmp_path):
+    """The cap hides the oldest rows, not the newest."""
+    rows = [
+        _malware("MAL-2026-0001", published="2026-12-01T00:00:00Z"),
+        _malware("MAL-2026-0002", published="2026-12-21T00:00:00Z"),
+    ]
+    _, report = _write_with_malware(rows, tmp_path)
+    section = _malware_section(report)
+    assert section.index("MAL-2026-0002") < section.index("MAL-2026-0001")

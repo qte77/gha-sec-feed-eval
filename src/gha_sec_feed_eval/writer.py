@@ -20,13 +20,15 @@ from gha_sec_feed_eval.text import visible
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-    from gha_sec_feed_eval.models import PriorityRow
+    from gha_sec_feed_eval.models import FeedRow, PriorityRow
 
 _PRIORITY_JSONL = "priority.jsonl"
 _PRIORITY_META = "priority-meta.json"
 _REPORT_MD = "REPORT.md"
 _MAX_ROWS_PER_BUCKET = 50
 _PLAIN_ID = re.compile(r"[A-Za-z0-9-]+")
+# GitHub's advisory id format: three groups of four from this alphabet.
+_GHSA_ID = re.compile(r"GHSA(-[23456789cfghjmpqrvwx]{4}){3}")
 
 # Canonical ATT&CK technique names — mirrors the IDs present in vendor/attack-stix.json.
 # Keep this in lockstep with the vendored mappings: refresh runbook
@@ -50,19 +52,24 @@ def build_meta(
     input_source: str,
     categories_used: str,
     last_run: datetime,
+    malware: Iterable[FeedRow] = (),
 ) -> Meta:
-    """Aggregate per-row PriorityCategory + Source counts into a Meta envelope."""
+    """Aggregate per-row PriorityCategory + Source counts into a Meta envelope.
+
+    `malware` rows are listed as they are and left out of the counts.
+    """
     materialised = list(rows)
     by_category = Counter(row.priority_category.value for row in materialised)
     by_source = Counter(row.source.value for row in materialised)
     return Meta(
-        schema_version="2.1.0",
+        schema_version="2.2.0",
         input_source=input_source,
         last_run=last_run,
         total=len(materialised),
         by_category=dict(by_category),
         by_source=dict(by_source),
         categories_used=categories_used,
+        malware=list(malware),
     )
 
 
@@ -126,6 +133,48 @@ def _render_bucket_section(title: str, rows: list[PriorityRow]) -> str:
     return "\n".join(body)
 
 
+def _advisory_cell(row_id: str) -> str:
+    """Link a well-formed GHSA id to its GitHub advisory page.
+
+    The link is built from the id alone; links in the feed's `refs` are
+    never shown. Any other id is plain text, as in the buckets.
+    """
+    if _GHSA_ID.fullmatch(row_id):
+        return f"[{row_id}](https://github.com/advisories/{row_id})"
+    return _id_cell(row_id)
+
+
+def _vendors_cell(names: list[str]) -> str:
+    """Show each `vendors` entry from the feed as one code span."""
+    spans = [f"`{visible(name, also='`|' + chr(92))}`" for name in names if name.strip()]
+    return ", ".join(spans) or "—"
+
+
+def _render_malware_section(rows: list[FeedRow]) -> str:
+    total = len(rows)
+    body = [f"## Malware advisories ({total})", ""]
+    if not rows:
+        body.append("_No malware advisories._")
+        body.append("")
+        return "\n".join(body)
+    body.append("| Advisory | Vendors | Published |")
+    body.append("|---|---|---|")
+    newest_first = sorted(rows, key=lambda row: row.published, reverse=True)
+    for row in newest_first[:_MAX_ROWS_PER_BUCKET]:
+        body.append(
+            f"| {_advisory_cell(row.id)} | {_vendors_cell(row.vendors)}"
+            f" | {row.published.date().isoformat()} |"
+        )
+    if total > _MAX_ROWS_PER_BUCKET:
+        body.append("")
+        body.append(
+            f"_Showing the newest {_MAX_ROWS_PER_BUCKET} of {total} — see the `malware`"
+            f" list in [`priority-meta.json`](priority-meta.json) for all of them._"
+        )
+    body.append("")
+    return "\n".join(body)
+
+
 _METHODOLOGY_SECTION = (
     "## Methodology\n"
     "\n"
@@ -176,6 +225,7 @@ def _render_report(rows: list[PriorityRow], meta: Meta) -> str:
         _render_bucket_section("Act-Now", buckets["act_now"]),
         _render_bucket_section("This-Week", buckets["this_week"]),
         _render_bucket_section("Monitor", buckets["monitor"]),
+        _render_malware_section(meta.malware),
         _render_top_attack_techniques(rows),
         _render_by_source(rows),
         _METHODOLOGY_SECTION,
@@ -194,8 +244,12 @@ def write_outputs(
     input_source: str,
     categories_used: str,
     last_run: datetime | None = None,
+    malware: Iterable[FeedRow] = (),
 ) -> Meta:
     """Write priority.jsonl + priority-meta.json + REPORT.md into `output_dir`.
+
+    `malware` rows go only into the meta `malware` list and their own
+    REPORT.md section; they are not scored and not in priority.jsonl.
 
     Returns the Meta envelope written (so callers don't recompute counts).
     """
@@ -209,6 +263,7 @@ def write_outputs(
         input_source=input_source,
         categories_used=categories_used,
         last_run=when,
+        malware=malware,
     )
 
     _write_jsonl(materialised, out / _PRIORITY_JSONL)

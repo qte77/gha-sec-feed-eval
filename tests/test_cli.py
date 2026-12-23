@@ -22,6 +22,7 @@ import pytest
 from gha_sec_feed_eval.cli import main, run
 from gha_sec_feed_eval.config import AppSettings
 from gha_sec_feed_eval.http_client import HttpClientError
+from gha_sec_feed_eval.models import FeedRow
 
 _FIXTURE_PATH = Path("tests/fixtures/feed-min.jsonl")
 _FIXTURE_BYTES = _FIXTURE_PATH.read_bytes()
@@ -104,6 +105,37 @@ def test_run_drops_rows_with_no_matched_categories(tmp_path):
     run(settings, http_get=lambda _u: no_match_payload)
     text = (tmp_path / "priority.jsonl").read_text(encoding="utf-8")
     assert text == ""
+
+
+def test_run_lists_malware_rows_apart_without_filter_score_or_epss(tmp_path):
+    """A `ghsa-malware` row goes into the meta `malware` list even when it
+    matches no category, gets no score, and needs no EPSS lookup: the only
+    download is the feed itself."""
+    settings = _settings(tmp_path).model_copy(update={"offline": False})
+    malware_row = {
+        "id": "GHSA-2c8c-84w2-j38j",
+        "source": "ghsa-malware",
+        "published": "2026-12-20T08:00:00Z",
+        "severity": "critical",
+        "cvss": None,
+        "epss": None,
+        "kev": False,
+        "refs": ["https://example.com/unrelated"],
+        "vendors": ["evil-pkg"],
+        "schema_version": "1.5.0",
+    }
+
+    def _feed_only(url: str) -> bytes:
+        assert url == settings.feed_url, f"unexpected download: {url}"
+        return json.dumps(malware_row).encode("utf-8")
+
+    run(settings, http_get=_feed_only)
+    assert (tmp_path / "priority.jsonl").read_text(encoding="utf-8") == ""
+    meta = json.loads((tmp_path / "priority-meta.json").read_text(encoding="utf-8"))
+    assert meta["total"] == 0
+    assert [FeedRow.model_validate(m) for m in meta["malware"]] == [
+        FeedRow.model_validate(malware_row)
+    ]
 
 
 def test_run_attaches_attack_techniques_when_vendor_has_mapping(tmp_path):
