@@ -103,9 +103,10 @@ A fragment file looks like:
 
 `bump-my-version` no longer touches `CHANGELOG.md` (scriv owns it).
 
-The bump run has no `step-security/harden-runner` step for now: a caller
-can't add steps to a called workflow, and the shared one has none yet. It
-comes back when the shared workflow gains it (#71).
+The bump run starts with `step-security/harden-runner` from the shared
+workflow, with `egress-policy: audit`: outbound connections are logged, and
+no host list of ours is enforced. Block mode needs the host list from a bump
+run's log first (#68).
 
 ## Documentation pointers
 
