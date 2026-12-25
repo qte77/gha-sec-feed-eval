@@ -6,8 +6,8 @@ name: Bump version
 # collects changelog.d/ into CHANGELOG.md with scriv, makes one signed commit through the API on a
 # bump branch, and opens a `chore(release)` PR with GITHUB_TOKEN. tag-release.yaml tags the
 # squash-merge commit on main.
-# No harden-runner here for now: steps can't be added to a called workflow, and the shared one has
-# none yet (#71).
+# The shared workflow starts its bump job with harden-runner. No harden_allowed_endpoints is set,
+# so it runs in audit mode until a bump run's log shows which hosts the job needs (#68).
 
 on:
   workflow_dispatch:
@@ -26,9 +26,9 @@ permissions: {}
 
 jobs:
   bump:
-    # qte77/.github main at 58b6a654ae7a4dddbb115ac661f9968fdc4a6348 (2026-12-18): bump-version.yml as
-    # in tag v0.1.4, with setup-uv v10.4.2, the same version as this repo's own workflows.
-    uses: qte77/.github/.github/workflows/bump-version.yml@58b6a654ae7a4dddbb115ac661f9968fdc4a6348
+    # qte77/.github tag v0.1.5 (18b031d): bump-version.yml with harden-runner as the first step
+    # for public callers (qte77/.github#96), and setup-uv v10.4.2 as in this repo's own workflows.
+    uses: qte77/.github/.github/workflows/bump-version.yml@18b031d80bb83e9662c30c990b8f14bb4a7ab4ba  # v0.1.5
     permissions:
       # what the shared bump job asks for: the signed commit on the bump branch, and the PR
       contents: write
