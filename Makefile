@@ -1,5 +1,6 @@
 .SILENT:
 .ONESHELL:
+.SHELLFLAGS := -ec
 .PHONY: \
 	setup setup_uv setup_dev setup_lychee \
 	lint autofix check_types check_complexity lint_md lint_links \
