@@ -38,6 +38,8 @@ jobs:
         with:
           enable-cache: true
           cache-dependency-glob: "uv.lock"
+      - name: uv.lock matches pyproject.toml
+        run: uv lock --check
 
       - name: Set up Python
         run: uv python install 3.12
