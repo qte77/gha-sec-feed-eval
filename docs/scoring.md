@@ -2,7 +2,7 @@
 title: Priority scoring formula
 purpose: Locked 0–10 priority score and act_now/this_week/monitor bucketing, with cve-sentry attribution.
 created: 2026-06-01
-updated: 2026-12-23
+updated: 2026-12-31
 category: technical
 ---
 
@@ -81,6 +81,24 @@ score downward into `this_week`, which is the correct safe default.
 `CVSS 10.0 + KEV true + EPSS null + recency = 0 days` must score
 `≥ 8.0` (Act-Now) for every `source`. If the formula ever fails this
 floor, stop and ask the user. Encoded as a unit test.
+
+The floor holds on the publication day only. The recency bonus then
+falls by 2/7 a day, so the same row scores 7.71 a day later and moves to
+`this_week`; from day 7 only an EPSS of 1.0 keeps it in `act_now`.
+Recency counts from the row's `published` date. When NVD, GHSA or MSRC
+also lists the CVE, the producer keeps that row and only sets its `kev`
+flag, so the date is the advisory's publication date, not the day CISA
+added the CVE to KEV. A row that only KEV lists carries KEV's
+`dateAdded` but no CVSS score.
+
+### Decision: KEV criticals may age out of `act_now` (2026-12-31)
+
+Keep the decay; don't floor KEV rows with CVSS 9.0 or higher at 8.0.
+The formula stays locked at v1.0.0 and the contract version is unchanged.
+Recency keeps counting from `published`; counting from the KEV listing
+date would be a formula change. A test pins day 1 with no EPSS value at
+7.71 (`this_week`). See
+[#111](https://github.com/qte77/gha-sec-feed-eval/issues/111).
 
 ## Citation
 
