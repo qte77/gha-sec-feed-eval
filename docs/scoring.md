@@ -84,12 +84,16 @@ floor, stop and ask the user. Encoded as a unit test.
 
 The floor holds on the publication day only. The recency bonus then
 falls by 2/7 a day, so the same row scores 7.71 a day later and moves to
-`this_week`; from day 7 only an EPSS of 1.0 keeps it in `act_now`.
-Recency counts from the row's `published` date. When NVD, GHSA or MSRC
-also lists the CVE, the producer keeps that row and only sets its `kev`
-flag, so the date is the advisory's publication date, not the day CISA
-added the CVE to KEV. A row that only KEV lists carries KEV's
-`dateAdded` but no CVSS score.
+`this_week`; from day 7 only an EPSS of about 0.998 or higher keeps it
+in `act_now` (the score is rounded to two decimals).
+Recency counts from the row's `published` date, and the producer
+(`gha-sec-feed`) sets it per source. NVD and GHSA return only CVEs
+published inside the producer's `--since` window (default 7 days); when
+one of them returns the CVE in the same run, the producer keeps that row
+and its publication date and only sets the `kev` flag. For an MSRC row
+the date is the release date of the monthly MSRC document. A CVE that
+only KEV returns carries KEV's `dateAdded` but no CVSS score, which is
+the case for an older CVE newly added to KEV.
 
 ### Decision: KEV criticals may age out of `act_now` (2026-12-31)
 
