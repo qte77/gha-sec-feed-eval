@@ -65,6 +65,16 @@ def test_sanity_floor_holds_for_every_source(source: Source):
     assert priority_category(score) == PriorityCategory.act_now
 
 
+def test_floor_holds_on_the_publication_day_only():
+    """Decision of 2026-12-31 (#111): the floor is not extended. The same row
+    one day after publication scores 7.71 and leaves act_now."""
+    published = (NOW - timedelta(days=1)).isoformat()
+    row = _row(cvss=10.0, kev=True, epss=None, published=published)
+    score = priority_score(row, now=NOW)
+    assert score == 7.71
+    assert priority_category(score) == PriorityCategory.this_week
+
+
 @pytest.mark.parametrize(
     ("cvss", "epss", "expected"),
     [(None, None, 6.0), (None, 0.5, 7.0), (10.0, 0.95, 9.9)],
